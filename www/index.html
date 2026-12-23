@@ -104,12 +104,23 @@
     .msg.tool { align-self: center; width: 100%; max-width: 100%; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #a7f3d0; font-size: 13px; }
     .msg.err { align-self: center; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; font-size: 13px; }
 
-    .text-bar { display: flex; gap: 8px; flex-shrink: 0; }
+    .text-bar { display: flex; gap: 8px; flex-shrink: 0; align-items: center; }
     .text-bar input {
       flex: 1; background: var(--card); border: 1px solid var(--border);
       border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 14px; outline: none;
     }
-    .text-bar button { padding: 0 14px; border-radius: 12px; border: none; background: rgba(255,255,255,0.14); color: #fff; font-weight: 600; cursor: pointer; }
+    .text-bar button, .icon-upload-btn {
+      padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.12); color: #fff; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .call-img-strip {
+      display: none; align-items: center; gap: 10px; padding: 8px 10px;
+      background: var(--card); border: 1px solid rgba(59,130,246,0.45); border-radius: 12px; flex-shrink: 0;
+    }
+    .call-img-strip img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+    .call-img-strip .strip-info { flex: 1; font-size: 12px; color: #cbd5e1; }
+    .msg-img { max-width: 160px; max-height: 160px; border-radius: 8px; display: block; margin-bottom: 6px; border: 1px solid rgba(255,255,255,0.2); }
     .controls { display: flex; gap: 8px; flex-shrink: 0; }
     .btn {
       flex: 1; padding: 12px 10px; border-radius: 12px; border: 1px solid var(--border);
@@ -157,6 +168,31 @@
     .sub-item { background: rgba(15, 23, 42, 0.55); border-radius: 10px; padding: 8px; }
     .sub-item .k { font-size: 11px; color: var(--muted); }
     .sub-item .v { font-size: 13px; font-weight: 600; margin-top: 2px; }
+    .filter-bar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+    }
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .preset-btn {
+      flex: 1; min-width: 54px; padding: 6px 8px; border-radius: 8px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06);
+      color: #cbd5e1; font-size: 12px; cursor: pointer;
+    }
+    .preset-btn.active { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+    .date-row { display: flex; gap: 6px; align-items: center; }
+    .date-row input[type="date"] {
+      flex: 1; min-width: 0; background: rgba(15,23,42,0.75); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 8px; color: var(--text); font-size: 12px; color-scheme: dark;
+    }
+    .date-row button {
+      padding: 7px 12px; border-radius: 8px; border: none;
+      background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .chart-box { width: 100%; overflow: hidden; }
+    .donut-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .legend-list { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .legend-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
     .list-row {
       display: flex; justify-content: space-between; align-items: center;
       padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px;
@@ -215,8 +251,16 @@
           <div id="orbHint" class="orb-hint">点击下方「开始通话」，直接开口查余额或记账</div>
         </div>
         <div id="chatBox" class="chat-box"></div>
+        <div id="callImgStrip" class="call-img-strip">
+          <img id="callImgThumb" alt="预览" />
+          <div class="strip-info">已选截图，可在下方输入框补充说明（可留空）</div>
+          <button id="callImgSendBtn" class="btn success" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">✨ 识别记账</button>
+          <button id="callImgClearBtn" class="btn" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">取消</button>
+        </div>
         <div class="text-bar">
-          <input id="textInput" type="text" placeholder="通话中也可打字补发（如汇率、备注）..." />
+          <label class="icon-upload-btn" for="callImgFile" title="发送截图或拍照记账">📷</label>
+          <input id="callImgFile" type="file" accept="image/*" style="display:none;" />
+          <input id="textInput" type="text" placeholder="打字补发说明，或点左侧📷发截图记账..." />
           <button id="sendTextBtn" disabled>发送</button>
         </div>
         <div class="controls">
@@ -247,16 +291,51 @@
 
       <!-- Tab 3: 资产与订单看板 -->
       <div id="page-dash" class="page">
-        <div class="hero-metric">
-          <div class="hero-label">系统推算总资金 (RMB)</div>
-          <div id="dashTotal" class="hero-value">--</div>
-          <div class="sub-grid">
-            <div class="sub-item"><div class="k">本月收入</div><div id="dashIn" class="v pos">--</div></div>
-            <div class="sub-item"><div class="k">本月支出</div><div id="dashOut" class="v neg">--</div></div>
-            <div class="sub-item"><div class="k">净现金流</div><div id="dashNet" class="v">--</div></div>
+        <div class="filter-bar">
+          <div class="preset-row">
+            <button class="preset-btn active" data-preset="month">本月</button>
+            <button class="preset-btn" data-preset="last_month">上月</button>
+            <button class="preset-btn" data-preset="3m">近3个月</button>
+            <button class="preset-btn" data-preset="year">今年</button>
+            <button class="preset-btn" data-preset="all">全部</button>
+          </div>
+          <div class="date-row">
+            <input id="dashStart" type="date" />
+            <span style="color:var(--muted);font-size:12px;">至</span>
+            <input id="dashEnd" type="date" />
+            <button id="dashQueryBtn">查询</button>
           </div>
         </div>
-        <button id="refreshDashBtn" class="btn primary" style="flex:0 0 auto;">🔄 刷新最新飞书数据</button>
+
+        <div class="hero-metric">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="hero-label">系统推算总资金 (RMB)</span>
+            <span id="dashPeriodLabel" style="font-size:11px;color:#93c5fd;">本月</span>
+          </div>
+          <div id="dashTotal" class="hero-value">--</div>
+          <div class="sub-grid">
+            <div class="sub-item"><div class="k">📦 订单实收 (<span id="dashOrderCnt">0</span>单)</div><div id="dashOrderRev" class="v pos">--</div></div>
+            <div class="sub-item"><div class="k">🏭 货品+物流成本</div><div id="dashOrderCost" class="v neg">--</div></div>
+            <div class="sub-item"><div class="k">📈 订单毛利 (<span id="dashMargin">0%</span>)</div><div id="dashOrderProfit" class="v pos">--</div></div>
+            <div class="sub-item"><div class="k">🏢 办公经营支出</div><div id="dashOfficeExp" class="v neg">--</div></div>
+            <div class="sub-item"><div class="k">🏠 个人生活支出</div><div id="dashPersonalExp" class="v neg">--</div></div>
+            <div class="sub-item"><div class="k">💰 综合净盈余</div><div id="dashNet" class="v">--</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📊 期间进销与支出对比</div>
+          <div id="chartBar" class="chart-box">加载中...</div>
+        </div>
+        <div class="card">
+          <div class="card-title">🍩 各平台资金占比</div>
+          <div id="chartDonut" class="chart-box">加载中...</div>
+        </div>
+        <div class="card">
+          <div class="card-title">📈 近 6 个月营收 / 毛利 / 支出趋势</div>
+          <div id="chartTrend" class="chart-box">加载中...</div>
+        </div>
+
         <div class="card">
           <div class="card-title">💰 各平台实时余额</div>
           <div id="dashAccounts">加载中...</div>
@@ -266,7 +345,11 @@
           <div id="dashUnpaid">加载中...</div>
         </div>
         <div class="card">
-          <div class="card-title">📒 最近流水</div>
+          <div class="card-title">📦 期间订单明细 <span id="periodOrderCount"></span></div>
+          <div id="dashOrders">加载中...</div>
+        </div>
+        <div class="card">
+          <div class="card-title">📒 期间流水明细</div>
           <div id="dashFlows">加载中...</div>
         </div>
       </div>
@@ -559,6 +642,73 @@
     sendTextBtn.onclick = sendText;
     textInput.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
 
+    // 通话页直接发截图记账（通话中/待机中均可）
+    const callImgFile = document.getElementById("callImgFile");
+    const callImgStrip = document.getElementById("callImgStrip");
+    const callImgThumb = document.getElementById("callImgThumb");
+    const callImgSendBtn = document.getElementById("callImgSendBtn");
+    const callImgClearBtn = document.getElementById("callImgClearBtn");
+    let callImgObjectUrl = "";
+
+    function clearCallImg() {
+      callImgFile.value = "";
+      callImgStrip.style.display = "none";
+      if (callImgObjectUrl) { URL.revokeObjectURL(callImgObjectUrl); callImgObjectUrl = ""; }
+      callImgThumb.src = "";
+    }
+    callImgFile.onchange = () => {
+      const f = callImgFile.files[0];
+      if (!f) return;
+      if (callImgObjectUrl) URL.revokeObjectURL(callImgObjectUrl);
+      callImgObjectUrl = URL.createObjectURL(f);
+      callImgThumb.src = callImgObjectUrl;
+      callImgStrip.style.display = "flex";
+    };
+    callImgClearBtn.onclick = clearCallImg;
+    callImgSendBtn.onclick = async () => {
+      const f = callImgFile.files[0];
+      if (!f) return;
+      const caption = textInput.value.trim();
+      const userBubble = document.createElement("div");
+      userBubble.className = "msg user";
+      const imgEl = document.createElement("img");
+      imgEl.className = "msg-img";
+      imgEl.src = URL.createObjectURL(f);
+      userBubble.appendChild(imgEl);
+      if (caption) {
+        const span = document.createElement("div");
+        span.textContent = caption;
+        userBubble.appendChild(span);
+      }
+      chatBox.appendChild(userBubble);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      callImgSendBtn.disabled = true;
+      callImgSendBtn.textContent = "⏳ 识别中...";
+      try {
+        const fd = new FormData();
+        fd.append("text", caption);
+        fd.append("image", f);
+        const resp = await fetch(apiUrl("/api/record"), { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "识别失败");
+        addMsg("tool", data.reply);
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: "text",
+            text: `[系统提示：用户刚在通话页面发送了一张截图并已自动写入飞书，结果如下，请简短口头确认即可] ${data.reply}`
+          }));
+        }
+        textInput.value = "";
+        clearCallImg();
+      } catch (err) {
+        addMsg("err", "⚠️ 截图记账失败：" + err.message);
+      } finally {
+        callImgSendBtn.disabled = false;
+        callImgSendBtn.textContent = "✨ 识别记账";
+      }
+    };
+
     // ================= 记账模块 =================
     const recFile = document.getElementById("recFile");
     const previewImg = document.getElementById("previewImg");
@@ -618,22 +768,161 @@
     };
 
     // ================= 看板模块 =================
-    async function loadDashboard() {
+    const dashStart = document.getElementById("dashStart");
+    const dashEnd = document.getElementById("dashEnd");
+    const presetBtns = document.querySelectorAll(".preset-btn");
+
+    function fmtYmd(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+    function applyPreset(preset) {
+      presetBtns.forEach(b => b.classList.toggle("active", b.dataset.preset === preset));
+      const now = new Date();
+      if (preset === "all") {
+        dashStart.value = "";
+        dashEnd.value = "";
+        loadDashboard("ALL", "");
+        return;
+      }
+      let s, e = fmtYmd(now);
+      if (preset === "month") {
+        s = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      } else if (preset === "last_month") {
+        const firstThis = new Date(now.getFullYear(), now.getMonth(), 1);
+        const lastPrev = new Date(firstThis - 86400000);
+        s = `${lastPrev.getFullYear()}-${String(lastPrev.getMonth() + 1).padStart(2, "0")}-01`;
+        e = fmtYmd(lastPrev);
+      } else if (preset === "3m") {
+        const d3 = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+        s = fmtYmd(d3);
+      } else if (preset === "year") {
+        s = `${now.getFullYear()}-01-01`;
+      }
+      dashStart.value = s;
+      dashEnd.value = e;
+      loadDashboard(s, e);
+    }
+    presetBtns.forEach(btn => { btn.onclick = () => applyPreset(btn.dataset.preset); });
+    document.getElementById("dashQueryBtn").onclick = () => {
+      presetBtns.forEach(b => b.classList.remove("active"));
+      loadDashboard(dashStart.value, dashEnd.value);
+    };
+
+    function fmtW(n) {
+      const abs = Math.abs(n || 0);
+      if (abs >= 10000) return (n / 10000).toFixed(1) + "万";
+      return Math.round(n || 0).toLocaleString();
+    }
+
+    function renderBarChart(d) {
+      const items = [
+        { label: "订单实收", val: d.order_revenue || 0, color: "#3b82f6" },
+        { label: "货品成本", val: d.goods_cost || 0, color: "#f59e0b" },
+        { label: "物流成本", val: d.shipping_cost || 0, color: "#fb923c" },
+        { label: "办公支出", val: d.office_expense || 0, color: "#a855f7" },
+        { label: "个人支出", val: d.personal_expense || 0, color: "#ef4444" },
+        { label: "综合净盈余", val: d.net_after_all_expenses || 0, color: (d.net_after_all_expenses || 0) >= 0 ? "#10b981" : "#f43f5e" },
+      ];
+      const maxVal = Math.max(1, ...items.map(i => Math.abs(i.val)));
+      const rowH = 28, padL = 78, padR = 72, barMax = 300 - padL - padR;
+      const svgH = items.length * rowH + 8;
+      const rows = items.map((it, idx) => {
+        const y = idx * rowH + 6;
+        const w = Math.max(2, Math.round((Math.abs(it.val) / maxVal) * barMax));
+        return `<text x="0" y="${y + 14}" fill="#cbd5e1" font-size="11">${it.label}</text>` +
+               `<rect x="${padL}" y="${y + 3}" width="${w}" height="14" rx="4" fill="${it.color}" opacity="0.9"/>` +
+               `<text x="${padL + w + 6}" y="${y + 14}" fill="#f1f5f9" font-size="11" font-weight="600">${Math.round(it.val).toLocaleString()}</text>`;
+      }).join("");
+      document.getElementById("chartBar").innerHTML = `<svg viewBox="0 0 320 ${svgH}" width="100%" height="${svgH}">${rows}</svg>`;
+    }
+
+    function renderDonutChart(accounts) {
+      const pos = (accounts || []).filter(a => a.current_balance > 0);
+      const total = pos.reduce((s, a) => s + a.current_balance, 0);
+      if (total <= 0) {
+        document.getElementById("chartDonut").innerHTML = "<div style='color:var(--muted);font-size:12px;'>暂无正余额账户</div>";
+        return;
+      }
+      const colors = ["#3b82f6", "#10b981", "#f59e0b", "#a855f7", "#06b6d4", "#ec4899"];
+      const r = 42, cx = 56, cy = 56, circ = 2 * Math.PI * r;
+      let offset = 0;
+      const segs = pos.map((a, idx) => {
+        const pct = a.current_balance / total;
+        const len = pct * circ;
+        const col = colors[idx % colors.length];
+        const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`;
+        offset += len;
+        return { seg, col, name: a.name, pct: (pct * 100).toFixed(1), val: a.current_balance };
+      });
+      const svg = `<svg width="112" height="112" viewBox="0 0 112 112">${segs.map(s => s.seg).join("")}<text x="56" y="54" text-anchor="middle" fill="#94a3b8" font-size="9">正资产</text><text x="56" y="67" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">${fmtW(total)}</text></svg>`;
+      const legend = `<div class="legend-list">${segs.map(s => `<div class="legend-item"><span><i class="legend-dot" style="background:${s.col}"></i>${s.name}</span><span>${s.pct}% (${Math.round(s.val).toLocaleString()})</span></div>`).join("")}</div>`;
+      document.getElementById("chartDonut").innerHTML = `<div class="donut-wrap">${svg}${legend}</div>`;
+    }
+
+    function renderTrendChart(trend) {
+      if (!trend || !trend.length) {
+        document.getElementById("chartTrend").innerHTML = "<div style='color:var(--muted);font-size:12px;'>暂无月度趋势数据</div>";
+        return;
+      }
+      const W = 320, H = 150, baseLine = 118, topPad = 14, maxH = baseLine - topPad;
+      const maxV = Math.max(1, ...trend.flatMap(t => [t.order_revenue, Math.max(0, t.order_gross_profit), t.daily_expense]));
+      const grpW = W / trend.length;
+      const bars = trend.map((t, i) => {
+        const x0 = i * grpW + grpW * 0.16;
+        const bw = Math.max(5, grpW * 0.2);
+        const hRev = Math.max(2, (t.order_revenue / maxV) * maxH);
+        const hGp = Math.max(2, (Math.max(0, t.order_gross_profit) / maxV) * maxH);
+        const hExp = Math.max(2, (t.daily_expense / maxV) * maxH);
+        return `<rect x="${x0}" y="${baseLine - hRev}" width="${bw}" height="${hRev}" rx="2" fill="#3b82f6"/>` +
+               `<rect x="${x0 + bw + 2}" y="${baseLine - hGp}" width="${bw}" height="${hGp}" rx="2" fill="#10b981"/>` +
+               `<rect x="${x0 + (bw + 2) * 2}" y="${baseLine - hExp}" width="${bw}" height="${hExp}" rx="2" fill="#ef4444"/>` +
+               `<text x="${x0 + bw * 1.5}" y="${baseLine + 14}" text-anchor="middle" fill="#94a3b8" font-size="10">${t.month.slice(2)}</text>`;
+      }).join("");
+      const legend = `<div style="display:flex;gap:12px;font-size:11px;color:#cbd5e1;margin-bottom:4px;"><span><i class="legend-dot" style="background:#3b82f6"></i>订单实收</span><span><i class="legend-dot" style="background:#10b981"></i>订单毛利</span><span><i class="legend-dot" style="background:#ef4444"></i>办公/个人支出</span></div>`;
+      document.getElementById("chartTrend").innerHTML = legend + `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}"><line x1="0" y1="${baseLine}" x2="${W}" y2="${baseLine}" stroke="rgba(255,255,255,0.12)"/>${bars}</svg>`;
+    }
+
+    async function loadDashboard(startOverride, endOverride) {
       const accBox = document.getElementById("dashAccounts");
       const unpaidBox = document.getElementById("dashUnpaid");
+      const ordersBox = document.getElementById("dashOrders");
       const flowsBox = document.getElementById("dashFlows");
       accBox.textContent = "加载中...";
       try {
-        const resp = await fetch(apiUrl("/api/dashboard"));
+        const sd = startOverride !== undefined ? startOverride : dashStart.value;
+        const ed = endOverride !== undefined ? endOverride : dashEnd.value;
+        const qs = [];
+        if (sd) qs.push("start_date=" + encodeURIComponent(sd));
+        if (ed) qs.push("end_date=" + encodeURIComponent(ed));
+        const path = "/api/dashboard" + (qs.length ? "?" + qs.join("&") : "");
+        const resp = await fetch(apiUrl(path));
         const d = await resp.json();
         if (!resp.ok) throw new Error(d.detail || "获取失败");
+
+        if (sd !== "ALL") {
+          dashStart.value = d.start_date || "";
+          dashEnd.value = d.end_date || "";
+        }
+        document.getElementById("dashPeriodLabel").textContent = d.period_label || "本月";
         document.getElementById("dashTotal").textContent = (d.total_balance_rmb || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2 }) + " RMB";
-        document.getElementById("dashIn").textContent = "+" + (d.month_income_rmb || 0).toLocaleString();
-        document.getElementById("dashOut").textContent = "-" + (d.month_expense_rmb || 0).toLocaleString();
-        const net = d.month_net_cashflow_rmb || 0;
+        document.getElementById("dashOrderCnt").textContent = d.order_count || 0;
+        document.getElementById("dashOrderRev").textContent = fmtW(d.order_revenue || 0);
+        document.getElementById("dashOrderCost").textContent = fmtW(d.order_total_cost || 0);
+        document.getElementById("dashMargin").textContent = (d.gross_margin_pct || 0) + "%";
+        document.getElementById("dashOrderProfit").textContent = fmtW(d.order_gross_profit || 0);
+        document.getElementById("dashOfficeExp").textContent = "-" + fmtW(d.office_expense || 0);
+        document.getElementById("dashPersonalExp").textContent = "-" + fmtW(d.personal_expense || 0);
+        const net = d.net_after_all_expenses || 0;
         const netEl = document.getElementById("dashNet");
-        netEl.textContent = (net >= 0 ? "+" : "") + net.toLocaleString();
+        netEl.textContent = (net >= 0 ? "+" : "") + fmtW(net);
         netEl.className = "v " + (net >= 0 ? "pos" : "neg");
+
+        renderBarChart(d);
+        renderDonutChart(d.accounts || []);
+        renderTrendChart(d.monthly_trend || []);
 
         accBox.innerHTML = (d.accounts || []).map(a =>
           `<div class="list-row"><span>${a.name}</span><span class="${a.current_balance >= 0 ? "pos" : "neg"}">${a.current_balance.toLocaleString("zh-CN", { minimumFractionDigits: 2 })}</span></div>`
@@ -644,14 +933,18 @@
           `<div class="list-row"><span>${o.date} · ${o.country} ${o.customer}</span><span>${o.revenue_rmb.toLocaleString()} (${o.payment_status})</span></div>`
         ).join("") || "暂无待收款订单";
 
+        document.getElementById("periodOrderCount").textContent = `(${d.order_count || 0}单)`;
+        ordersBox.innerHTML = (d.period_orders || []).map(o =>
+          `<div class="list-row"><span>${o.date.slice(5)} · ${o.country} ${o.customer} (${o.payment_status})</span><span class="${o.profit >= 0 ? "pos" : "neg"}">收${Math.round(o.revenue).toLocaleString()} / 利${Math.round(o.profit).toLocaleString()}</span></div>`
+        ).join("") || "该时段暂无订单";
+
         flowsBox.innerHTML = (d.recent_flows || []).map(f =>
           `<div class="list-row"><span>${f.date.slice(5)} · ${f.account} · ${f.summary}</span><span class="${f.amount >= 0 ? "pos" : "neg"}">${f.amount >= 0 ? "+" : ""}${f.amount.toLocaleString()}</span></div>`
-        ).join("") || "暂无流水";
+        ).join("") || "该时段暂无流水";
       } catch (err) {
         accBox.textContent = "⚠️ 加载失败：" + err.message;
       }
     }
-    document.getElementById("refreshDashBtn").onclick = loadDashboard;
   </script>
 </body>
 </html>
