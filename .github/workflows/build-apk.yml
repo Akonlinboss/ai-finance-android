@@ -41,7 +41,13 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Sync APK to Render server
-        if: ${{ secrets.RENDER_TOKEN != '' }}
+        env:
+          RENDER_TOKEN: ${{ secrets.RENDER_TOKEN }}
         run: |
-          curl -f -X POST "https://finance-bot-server-oagj.onrender.com/api/app-apk?token=${{ secrets.RENDER_TOKEN }}" \
+          if [ -z "$RENDER_TOKEN" ]; then
+            echo "RENDER_TOKEN secret not set, skipping Render APK sync."
+            exit 0
+          fi
+          curl -f -sS --retry 3 --retry-delay 10 --max-time 60 \
+            -X POST "https://finance-bot-server-oagj.onrender.com/api/app-apk?token=${RENDER_TOKEN}" \
             -F "file=@android/app/build/outputs/apk/debug/app-debug.apk"
