@@ -39,3 +39,9 @@ jobs:
         with:
           name: AI-Finance-Bot-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Sync APK to Render server
+        if: ${{ secrets.RENDER_TOKEN != '' }}
+        run: |
+          curl -f -X POST "https://finance-bot-server-oagj.onrender.com/api/app-apk?token=${{ secrets.RENDER_TOKEN }}" \
+            -F "file=@android/app/build/outputs/apk/debug/app-debug.apk"
