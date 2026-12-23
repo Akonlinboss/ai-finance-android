@@ -158,7 +158,13 @@
       font-size: 13px; color: #cbd5e1; cursor: pointer;
     }
     .preview-grid { display: none; gap: 8px; flex-wrap: wrap; }
-    .preview-grid .thumb-wrap { width: 72px; height: 72px; }
+    .pdf-badge {
+      width: 48px; height: 48px; border-radius: 8px; border: 1px solid var(--border);
+      background: #1e293b; color: #93c5fd; font-size: 10px; font-weight: 600;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 2px; text-align: center; overflow: hidden; word-break: break-all;
+    }
+    .preview-grid .pdf-badge { width: 72px; height: 72px; font-size: 11px; }
     .preview-grid .thumb-wrap img { width: 72px; height: 72px; }
     .reply-box {
       white-space: pre-wrap; font-size: 13.5px; line-height: 1.55;
@@ -274,9 +280,9 @@
           </div>
         </div>
         <div class="text-bar">
-          <label class="icon-upload-btn" for="callImgFile" title="发送多张截图或拍照记账">📷</label>
-          <input id="callImgFile" type="file" accept="image/*" multiple style="display:none;" />
-          <input id="textInput" type="text" placeholder="打字补发说明，或点左侧📷发多张截图记账..." />
+          <label class="icon-upload-btn" for="callImgFile" title="上传截图或 PDF 发票">📷</label>
+          <input id="callImgFile" type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none;" />
+          <input id="textInput" type="text" placeholder="打字补发说明，或点左侧📷传截图/PDF发票..." />
           <button id="sendTextBtn" disabled>发送</button>
         </div>
         <div class="controls">
@@ -289,11 +295,11 @@
       <!-- Tab 2: 拍照/文字记账 -->
       <div id="page-record" class="page">
         <div class="card">
-          <div class="card-title">📸 截图 / 文字快速记账</div>
-          <textarea id="recText" class="input-area" placeholder="输入记账内容，如：&#10;• 房租 3000 工商银行&#10;• PingPong 提现 20000 到工商&#10;• 刚接了卡塔尔单，实收 5000 PingPong"></textarea>
+          <div class="card-title">📸 截图 / PDF 发票 / 文字记账</div>
+          <textarea id="recText" class="input-area" placeholder="输入记账内容，或直接上传客户 Invoice PDF / 转账截图，如：&#10;• 房租 3000 工商银行&#10;• 上传 Eric 订单 PI PDF 并备注客户简称"></textarea>
           <div class="upload-row">
-            <label class="file-label" for="recFile">📷 拍照 / 批量选择多张截图（可连选）</label>
-            <input id="recFile" type="file" accept="image/*" multiple style="display:none;" />
+            <label class="file-label" for="recFile">📷 上传截图 / PDF 发票（支持多选）</label>
+            <input id="recFile" type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none;" />
             <button id="clearImgBtn" class="btn" style="flex:0 0 auto;padding:10px 12px;display:none;">清空全部</button>
           </div>
           <div id="recPreviewGrid" class="preview-grid"></div>
@@ -674,19 +680,26 @@
         return;
       }
       callImgStrip.style.display = "flex";
-      callImgInfo.textContent = `已选 ${callSelectedFiles.length} 张图（可点📷继续加图）`;
+      callImgInfo.textContent = `已选 ${callSelectedFiles.length} 个文件（可点📷继续添加）`;
       callSelectedFiles.forEach((file, idx) => {
         const wrap = document.createElement("div");
         wrap.className = "thumb-wrap";
-        const img = document.createElement("img");
-        const u = URL.createObjectURL(file);
-        img.src = u;
-        img.onload = () => URL.revokeObjectURL(u);
+        if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+          const badge = document.createElement("div");
+          badge.className = "pdf-badge";
+          badge.textContent = "PDF\n" + file.name.slice(0, 8);
+          wrap.appendChild(badge);
+        } else {
+          const img = document.createElement("img");
+          const u = URL.createObjectURL(file);
+          img.src = u;
+          img.onload = () => URL.revokeObjectURL(u);
+          wrap.appendChild(img);
+        }
         const del = document.createElement("button");
         del.className = "thumb-del";
         del.textContent = "×";
         del.onclick = () => { callSelectedFiles.splice(idx, 1); renderCallThumbs(); };
-        wrap.appendChild(img);
         wrap.appendChild(del);
         callThumbRow.appendChild(wrap);
       });
@@ -714,10 +727,20 @@
       const imgsWrap = document.createElement("div");
       imgsWrap.className = "msg-imgs";
       for (const f of callSelectedFiles) {
-        const imgEl = document.createElement("img");
-        imgEl.className = "msg-img";
-        imgEl.src = URL.createObjectURL(f);
-        imgsWrap.appendChild(imgEl);
+        if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
+          const badge = document.createElement("div");
+          badge.className = "pdf-badge";
+          badge.style.width = "auto";
+          badge.style.height = "auto";
+          badge.style.padding = "6px 10px";
+          badge.textContent = "📄 " + f.name;
+          imgsWrap.appendChild(badge);
+        } else {
+          const imgEl = document.createElement("img");
+          imgEl.className = "msg-img";
+          imgEl.src = URL.createObjectURL(f);
+          imgsWrap.appendChild(imgEl);
+        }
       }
       userBubble.appendChild(imgsWrap);
       if (caption) {
@@ -775,15 +798,22 @@
       recSelectedFiles.forEach((file, idx) => {
         const wrap = document.createElement("div");
         wrap.className = "thumb-wrap";
-        const img = document.createElement("img");
-        const u = URL.createObjectURL(file);
-        img.src = u;
-        img.onload = () => URL.revokeObjectURL(u);
+        if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+          const badge = document.createElement("div");
+          badge.className = "pdf-badge";
+          badge.textContent = "PDF\n" + file.name.slice(0, 10);
+          wrap.appendChild(badge);
+        } else {
+          const img = document.createElement("img");
+          const u = URL.createObjectURL(file);
+          img.src = u;
+          img.onload = () => URL.revokeObjectURL(u);
+          wrap.appendChild(img);
+        }
         const del = document.createElement("button");
         del.className = "thumb-del";
         del.textContent = "×";
         del.onclick = () => { recSelectedFiles.splice(idx, 1); renderRecThumbs(); };
-        wrap.appendChild(img);
         wrap.appendChild(del);
         recPreviewGrid.appendChild(wrap);
       });
