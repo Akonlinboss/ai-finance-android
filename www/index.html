@@ -393,6 +393,12 @@
         </div>
 
         <div class="card">
+          <div class="card-title">📲 软件版本与更新 <span id="appVerLabel" style="font-size:12px;color:#93c5fd;">--</span></div>
+          <button id="checkUpdBtn" class="btn" style="flex:0 0 auto;">🔄 检查 App 更新</button>
+          <div id="updStatus" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+
+        <div class="card">
           <div class="card-title">📊 飞书多维表格直达</div>
           <div class="link-grid">
             <a id="lnkOrders" class="link-card" href="#" target="_blank">📦 客户订单表</a>
@@ -476,6 +482,46 @@
       if (res) loadChatHistory();
     };
     loadServerConfig();
+
+    // 版本与一键更新
+    const appVerLabel = document.getElementById("appVerLabel");
+    const updStatus = document.getElementById("updStatus");
+    const checkUpdBtn = document.getElementById("checkUpdBtn");
+    function getLocalAppInfo() {
+      if (window.AndroidUpdater && window.AndroidUpdater.getAppVersion) {
+        const parts = String(window.AndroidUpdater.getAppVersion()).split("|");
+        return { isApk: true, version: parts[0] || "1.0", code: parseInt(parts[1] || "1", 10) };
+      }
+      return { isApk: false, version: "网页版", code: 0 };
+    }
+    const localInfo = getLocalAppInfo();
+    appVerLabel.textContent = localInfo.isApk ? `v${localInfo.version} (Build ${localInfo.code})` : "网页版（自动最新）";
+    window.__onApkUpdateMsg = (msg) => { updStatus.textContent = msg; };
+
+    checkUpdBtn.onclick = async () => {
+      updStatus.textContent = "正在检查服务器最新版本...";
+      try {
+        const r = await fetch(apiUrl("/api/app-version"));
+        const info = await r.json();
+        if (!r.ok) throw new Error(info.detail || "检查失败");
+        if (!info.has_apk) {
+          updStatus.textContent = `当前服务器版本 v${info.version}，后台暂未上传 APK 安装包。`;
+          return;
+        }
+        if (!localInfo.isApk) {
+          updStatus.innerHTML = `检测到安卓新版 v${info.version}（${info.apk_size_mb} MB）：<a href="${apiUrl(info.download_path)}" style="color:#60a5fa;">点击下载 APK</a>`;
+          return;
+        }
+        if (info.version_code > localInfo.code) {
+          updStatus.textContent = `发现新版 v${info.version}（${info.apk_size_mb} MB），正在后台下载...`;
+          window.AndroidUpdater.downloadAndInstallApk(apiUrl(info.download_path));
+        } else {
+          updStatus.textContent = `当前已是最新版 v${localInfo.version}（${info.notes || ""}）`;
+        }
+      } catch (err) {
+        updStatus.textContent = "⚠️ 检查更新失败：" + err.message;
+      }
+    };
 
     async function loadChatHistory() {
       try {
