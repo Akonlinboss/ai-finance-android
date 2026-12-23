@@ -473,8 +473,28 @@
       cfgStatus.textContent = "正在测试连接...";
       const res = await loadServerConfig();
       cfgStatus.textContent = res ? `✅ 连接成功！当前模型：${res.live_model}` : "❌ 连接失败，请检查服务器地址或网络";
+      if (res) loadChatHistory();
     };
     loadServerConfig();
+
+    async function loadChatHistory() {
+      try {
+        const r = await fetch(apiUrl("/api/history?limit=40"));
+        if (!r.ok) return;
+        const data = await r.json();
+        const items = data.items || [];
+        if (!items.length) return;
+        chatBox.innerHTML = "";
+        for (const it of items) {
+          addMsg(it.role === "user" ? "user" : (it.role === "tool" ? "tool" : "ai"), it.text);
+        }
+        const sep = document.createElement("div");
+        sep.style.cssText = "text-align:center;font-size:11px;color:var(--muted);margin:4px 0;";
+        sep.textContent = "── 以上为历史聊天记录 ──";
+        chatBox.appendChild(sep);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      } catch (_) {}
+    }
 
     // ================= 通话模块 =================
     const dot = document.getElementById("dot");
@@ -487,6 +507,7 @@
     const undoBtn = document.getElementById("undoBtn");
     const textInput = document.getElementById("textInput");
     const sendTextBtn = document.getElementById("sendTextBtn");
+    loadChatHistory();
 
     let ws = null, micCtx = null, micStream = null, workletNode = null;
     let playCtx = null, nextPlayTime = 0, activeSources = [], muted = false;
