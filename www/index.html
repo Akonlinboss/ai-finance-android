@@ -491,6 +491,24 @@
     let ws = null, micCtx = null, micStream = null, workletNode = null;
     let playCtx = null, nextPlayTime = 0, activeSources = [], muted = false;
     let currentUserMsg = null, currentAiMsg = null;
+    let wakeLock = null, pingTimer = null;
+
+    async function acquireWakeLock() {
+      try {
+        if ("wakeLock" in navigator && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => { wakeLock = null; });
+        }
+      } catch (_) {}
+    }
+    function releaseWakeLock() {
+      if (wakeLock) { try { wakeLock.release(); } catch (_) {} wakeLock = null; }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && ws && ws.readyState === WebSocket.OPEN) {
+        acquireWakeLock();
+      }
+    });
 
     function addMsg(cls, text) {
       const div = document.createElement("div");
@@ -609,6 +627,11 @@
             muteBtn.disabled = false;
             undoBtn.disabled = false;
             sendTextBtn.disabled = false;
+            acquireWakeLock();
+            if (pingTimer) clearInterval(pingTimer);
+            pingTimer = setInterval(() => {
+              if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
+            }, 20000);
           } else if (msg.type === "interrupted") {
             clearPlayback();
           } else if (msg.type === "transcript") {
@@ -633,6 +656,8 @@
 
     function stopCall() {
       clearPlayback();
+      releaseWakeLock();
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       if (workletNode) { try { workletNode.disconnect(); } catch (_) {} workletNode = null; }
       if (micCtx) { try { micCtx.close(); } catch (_) {} micCtx = null; }
       if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
