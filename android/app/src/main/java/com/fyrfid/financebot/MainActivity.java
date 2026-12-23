@@ -79,6 +79,8 @@ public class MainActivity extends BridgeActivity {
                     String freshUrl = apkUrl + (apkUrl.contains("?") ? "&" : "?") + "t=" + ts;
                     URL url = new URL(freshUrl);
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn.setUseCaches(false);
+                    conn.setRequestProperty("Cache-Control", "no-cache");
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(60000);
                     conn.connect();
