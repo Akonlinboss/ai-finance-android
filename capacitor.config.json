@@ -1,6 +1,6 @@
 {
   "appId": "com.fyrfid.financebot",
-  "appName": "AI财务管家",
+  "appName": "财务管家",
   "webDir": "www",
   "server": {
     "androidScheme": "https",

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b0f19" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>AI 财务管家</title>
+  <title>财务管家</title>
   <style>
     :root {
       --bg: #0b0f19;
@@ -73,26 +73,25 @@
     .page.active { display: flex; }
 
     /* 通话页 */
-    .orb-box {
+    .voice-panel {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px 14px;
-      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex; align-items: center; gap: 12px;
       flex-shrink: 0;
     }
-    .orb {
-      width: 84px; height: 84px; border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #60a5fa, #2563eb 65%, #1e3a8a);
-      box-shadow: 0 0 26px rgba(37, 99, 235, 0.35);
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    .mic-badge {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: #1e293b; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      color: #94a3b8; flex-shrink: 0; transition: background 0.15s, color 0.15s;
     }
-    .orb.idle { opacity: 0.45; filter: grayscale(0.4); }
-    .orb.speaking {
-      background: radial-gradient(circle at 35% 35%, #34d399, #059669 65%, #064e3b);
-      box-shadow: 0 0 36px rgba(16, 185, 129, 0.6);
-    }
-    .orb-hint { font-size: 13px; color: var(--muted); text-align: center; }
+    .mic-badge.live { background: #1e3a8a; color: #93c5fd; border-color: #3b82f6; }
+    .mic-badge.speaking { background: #064e3b; color: #6ee7b7; border-color: #10b981; }
+    .voice-meta { flex: 1; }
+    .voice-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .orb-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .chat-box {
       flex: 1; min-height: 140px;
       background: var(--card); border: 1px solid var(--border); border-radius: 14px;
@@ -247,7 +246,7 @@
   <div class="app">
     <div class="header">
       <div>
-        <h1>AI 财务管家</h1>
+        <h1>财务管家</h1>
         <div class="status"><span id="dot" class="dot"></span><span id="statusText">待机中</span></div>
       </div>
       <a id="baseLink" class="link-btn" href="#" target="_blank">飞书总表 ↗</a>
@@ -256,16 +255,21 @@
     <div class="pages">
       <!-- Tab 1: 实时语音通话 -->
       <div id="page-call" class="page active">
-        <div class="orb-box">
-          <div id="orb" class="orb idle"></div>
-          <div id="orbHint" class="orb-hint">点击下方「开始通话」，直接开口查余额或记账</div>
+        <div class="voice-panel">
+          <div id="orb" class="mic-badge">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </div>
+          <div class="voice-meta">
+            <div class="voice-title">语音查账与记账</div>
+            <div id="orbHint" class="orb-hint">点击下方「开始通话」，直接问单笔订单、支出明细或记账</div>
+          </div>
         </div>
         <div id="chatBox" class="chat-box"></div>
         <div id="callImgStrip" class="call-img-strip">
           <div id="callThumbRow" class="thumb-row"></div>
           <div class="call-img-actions">
             <div id="callImgInfo" class="strip-info">已选 0 张图（可点📷继续加图）</div>
-            <button id="callImgSendBtn" class="btn success" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">✨ 识别记账</button>
+            <button id="callImgSendBtn" class="btn success" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">确认记账</button>
             <button id="callImgClearBtn" class="btn" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">清空</button>
           </div>
         </div>
@@ -294,7 +298,7 @@
           </div>
           <div id="recPreviewGrid" class="preview-grid"></div>
           <div class="controls">
-            <button id="submitRecBtn" class="btn success">✨ 识别并写入飞书</button>
+            <button id="submitRecBtn" class="btn success">提交并入账</button>
             <button id="recUndoBtn" class="btn" style="flex:0 0 96px;">↩️ 撤销</button>
           </div>
           <div id="recReply" class="reply-box"></div>
@@ -591,8 +595,8 @@
           if (msg.type === "status" && msg.status === "connected") {
             dot.className = "dot live";
             statusText.textContent = "通话中 · 可随时开口";
-            orb.classList.remove("idle");
-            orbHint.textContent = "正在聆听中… 你可以说“查余额”或“记一笔...”";
+            orb.className = "mic-badge live";
+            orbHint.textContent = "正在聆听… 可问“查12月订单明细”或“记一笔...”";
             callBtn.textContent = "📴 挂断";
             callBtn.className = "btn danger";
             callBtn.disabled = false;
@@ -629,8 +633,8 @@
       if (ws) { try { ws.close(); } catch (_) {} ws = null; }
       dot.className = "dot";
       statusText.textContent = "待机中";
-      orb.className = "orb idle";
-      orbHint.textContent = "点击下方「开始通话」，直接开口查余额或记账";
+      orb.className = "mic-badge";
+      orbHint.textContent = "点击下方「开始通话」，直接问单笔订单、支出明细或记账";
       callBtn.textContent = "📞 开始通话";
       callBtn.className = "btn primary";
       callBtn.disabled = false;
@@ -746,7 +750,7 @@
         addMsg("err", "⚠️ 截图记账失败：" + err.message);
       } finally {
         callImgSendBtn.disabled = false;
-        callImgSendBtn.textContent = "✨ 识别记账";
+        callImgSendBtn.textContent = "确认记账";
       }
     };
 
@@ -802,7 +806,7 @@
       const txt = recText.value.trim();
       if (!txt && !recSelectedFiles.length) { alert("请输入记账内容或选择截图"); return; }
       submitRecBtn.disabled = true;
-      submitRecBtn.textContent = `⏳ AI 识别中(${recSelectedFiles.length || 0}图)...`;
+      submitRecBtn.textContent = `处理中(${recSelectedFiles.length || 0}图)...`;
       recReply.style.display = "block";
       recReply.textContent = "正在解析并同步到飞书多维表格...";
       try {
@@ -819,7 +823,7 @@
         recReply.textContent = "⚠️ 失败：" + err.message;
       } finally {
         submitRecBtn.disabled = false;
-        submitRecBtn.textContent = "✨ 识别并写入飞书";
+        submitRecBtn.textContent = "提交并入账";
       }
     };
     document.getElementById("recUndoBtn").onclick = async () => {
