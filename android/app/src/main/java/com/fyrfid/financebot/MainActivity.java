@@ -75,7 +75,9 @@ public class MainActivity extends BridgeActivity {
         public void downloadAndInstallApk(final String apkUrl) {
             new Thread(() -> {
                 try {
-                    URL url = new URL(apkUrl);
+                    long ts = System.currentTimeMillis();
+                    String freshUrl = apkUrl + (apkUrl.contains("?") ? "&" : "?") + "t=" + ts;
+                    URL url = new URL(freshUrl);
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(60000);
@@ -84,7 +86,16 @@ public class MainActivity extends BridgeActivity {
                         notifyJs("下载失败：HTTP " + conn.getResponseCode());
                         return;
                     }
-                    File outFile = new File(getCacheDir(), "update.apk");
+                    File[] oldFiles = getCacheDir().listFiles();
+                    if (oldFiles != null) {
+                        for (File f : oldFiles) {
+                            if (f.getName().startsWith("update") && f.getName().endsWith(".apk")) {
+                                //noinspection ResultOfMethodCallIgnored
+                                f.delete();
+                            }
+                        }
+                    }
+                    File outFile = new File(getCacheDir(), "update_" + ts + ".apk");
                     try (InputStream is = conn.getInputStream();
                          FileOutputStream fos = new FileOutputStream(outFile)) {
                         byte[] buf = new byte[8192];
