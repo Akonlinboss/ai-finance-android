@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>AI 财务管家</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: rgba(20, 27, 45, 0.82);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at 50% 0%, #172554 0%, var(--bg) 55%);
+      color: var(--text);
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .app {
+      width: 100%;
+      max-width: 560px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: calc(10px + env(safe-area-inset-top)) 12px 0;
+    }
+    .header {
+      background: var(--card);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+    .header h1 { font-size: 16px; font-weight: 600; }
+    .status { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+    .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.connecting { background: var(--amber); }
+    .link-btn {
+      font-size: 12px; color: #cbd5e1; text-decoration: none;
+      padding: 6px 10px; border-radius: 8px;
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    }
+
+    .pages { flex: 1; overflow: hidden; position: relative; }
+    .page {
+      display: none;
+      height: 100%;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-bottom: 14px;
+    }
+    .page.active { display: flex; }
+
+    /* 通话页 */
+    .orb-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 14px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      flex-shrink: 0;
+    }
+    .orb {
+      width: 84px; height: 84px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #60a5fa, #2563eb 65%, #1e3a8a);
+      box-shadow: 0 0 26px rgba(37, 99, 235, 0.35);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .orb.idle { opacity: 0.45; filter: grayscale(0.4); }
+    .orb.speaking {
+      background: radial-gradient(circle at 35% 35%, #34d399, #059669 65%, #064e3b);
+      box-shadow: 0 0 36px rgba(16, 185, 129, 0.6);
+    }
+    .orb-hint { font-size: 13px; color: var(--muted); text-align: center; }
+    .chat-box {
+      flex: 1; min-height: 140px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    .msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; word-break: break-word; }
+    .msg.user { align-self: flex-end; background: #1d4ed8; color: #fff; border-bottom-right-radius: 4px; }
+    .msg.ai { align-self: flex-start; background: rgba(255,255,255,0.08); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg.tool { align-self: center; width: 100%; max-width: 100%; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #a7f3d0; font-size: 13px; }
+    .msg.err { align-self: center; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; font-size: 13px; }
+
+    .text-bar { display: flex; gap: 8px; flex-shrink: 0; }
+    .text-bar input {
+      flex: 1; background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 14px; outline: none;
+    }
+    .text-bar button { padding: 0 14px; border-radius: 12px; border: none; background: rgba(255,255,255,0.14); color: #fff; font-weight: 600; cursor: pointer; }
+    .controls { display: flex; gap: 8px; flex-shrink: 0; }
+    .btn {
+      flex: 1; padding: 12px 10px; border-radius: 12px; border: 1px solid var(--border);
+      font-size: 14px; font-weight: 600; cursor: pointer; color: #fff; background: rgba(255,255,255,0.08);
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: transparent; }
+    .btn.danger { background: var(--red); border-color: transparent; }
+    .btn.success { background: var(--green); border-color: transparent; color: #042f2e; }
+
+    /* 卡片通用 */
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-title { font-size: 14px; font-weight: 600; color: #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
+
+    /* 记账页 */
+    textarea.input-area {
+      width: 100%; min-height: 86px; resize: vertical;
+      background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px; color: var(--text); font-size: 14px; outline: none;
+    }
+    .upload-row { display: flex; gap: 8px; align-items: center; }
+    .file-label {
+      flex: 1; text-align: center; padding: 10px; border-radius: 12px;
+      border: 1px dashed rgba(255,255,255,0.25); background: rgba(255,255,255,0.04);
+      font-size: 13px; color: #cbd5e1; cursor: pointer;
+    }
+    .preview-img { max-width: 100%; max-height: 180px; border-radius: 10px; object-fit: contain; display: none; border: 1px solid var(--border); }
+    .reply-box {
+      white-space: pre-wrap; font-size: 13.5px; line-height: 1.55;
+      background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; display: none;
+    }
+
+    /* 看板页 */
+    .hero-metric {
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.28), rgba(16, 185, 129, 0.2));
+      border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 16px; padding: 16px;
+    }
+    .hero-label { font-size: 12px; color: #cbd5e1; }
+    .hero-value { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .sub-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+    .sub-item { background: rgba(15, 23, 42, 0.55); border-radius: 10px; padding: 8px; }
+    .sub-item .k { font-size: 11px; color: var(--muted); }
+    .sub-item .v { font-size: 13px; font-weight: 600; margin-top: 2px; }
+    .list-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px;
+    }
+    .list-row:last-child { border-bottom: none; }
+    .pos { color: #34d399; font-weight: 600; }
+    .neg { color: #f87171; font-weight: 600; }
+
+    /* 设置页 */
+    .field-group { display: flex; flex-direction: column; gap: 6px; }
+    .field-group label { font-size: 12px; color: var(--muted); }
+    .field-group input {
+      background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; color: var(--text); font-size: 14px; outline: none;
+    }
+    .link-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .link-card {
+      text-decoration: none; color: #e2e8f0; font-size: 13px; font-weight: 500;
+      padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border); text-align: center;
+    }
+
+    /* 底部 Tab 栏 */
+    .tabbar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      background: rgba(15, 23, 42, 0.95);
+      border-top: 1px solid var(--border);
+      padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+      flex-shrink: 0;
+      margin: 0 -12px;
+    }
+    .tab-btn {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; padding: 4px 0; cursor: pointer;
+    }
+    .tab-btn span.ico { font-size: 19px; }
+    .tab-btn.active { color: #60a5fa; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div>
+        <h1>AI 财务管家</h1>
+        <div class="status"><span id="dot" class="dot"></span><span id="statusText">待机中</span></div>
+      </div>
+      <a id="baseLink" class="link-btn" href="#" target="_blank">飞书总表 ↗</a>
+    </div>
+
+    <div class="pages">
+      <!-- Tab 1: 实时语音通话 -->
+      <div id="page-call" class="page active">
+        <div class="orb-box">
+          <div id="orb" class="orb idle"></div>
+          <div id="orbHint" class="orb-hint">点击下方「开始通话」，直接开口查余额或记账</div>
+        </div>
+        <div id="chatBox" class="chat-box"></div>
+        <div class="text-bar">
+          <input id="textInput" type="text" placeholder="通话中也可打字补发（如汇率、备注）..." />
+          <button id="sendTextBtn" disabled>发送</button>
+        </div>
+        <div class="controls">
+          <button id="callBtn" class="btn primary">📞 开始通话</button>
+          <button id="muteBtn" class="btn" disabled>🎙️ 静音</button>
+          <button id="undoBtn" class="btn" disabled>↩️ 撤销</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: 拍照/文字记账 -->
+      <div id="page-record" class="page">
+        <div class="card">
+          <div class="card-title">📸 截图 / 文字快速记账</div>
+          <textarea id="recText" class="input-area" placeholder="输入记账内容，如：&#10;• 房租 3000 工商银行&#10;• PingPong 提现 20000 到工商&#10;• 刚接了卡塔尔单，实收 5000 PingPong"></textarea>
+          <div class="upload-row">
+            <label class="file-label" for="recFile">📷 拍照 / 选择转账或发票截图</label>
+            <input id="recFile" type="file" accept="image/*" style="display:none;" />
+            <button id="clearImgBtn" class="btn" style="flex:0 0 auto;padding:10px 12px;display:none;">清除图</button>
+          </div>
+          <img id="previewImg" class="preview-img" alt="截图预览" />
+          <div class="controls">
+            <button id="submitRecBtn" class="btn success">✨ 识别并写入飞书</button>
+            <button id="recUndoBtn" class="btn" style="flex:0 0 96px;">↩️ 撤销</button>
+          </div>
+          <div id="recReply" class="reply-box"></div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 资产与订单看板 -->
+      <div id="page-dash" class="page">
+        <div class="hero-metric">
+          <div class="hero-label">系统推算总资金 (RMB)</div>
+          <div id="dashTotal" class="hero-value">--</div>
+          <div class="sub-grid">
+            <div class="sub-item"><div class="k">本月收入</div><div id="dashIn" class="v pos">--</div></div>
+            <div class="sub-item"><div class="k">本月支出</div><div id="dashOut" class="v neg">--</div></div>
+            <div class="sub-item"><div class="k">净现金流</div><div id="dashNet" class="v">--</div></div>
+          </div>
+        </div>
+        <button id="refreshDashBtn" class="btn primary" style="flex:0 0 auto;">🔄 刷新最新飞书数据</button>
+        <div class="card">
+          <div class="card-title">💰 各平台实时余额</div>
+          <div id="dashAccounts">加载中...</div>
+        </div>
+        <div class="card">
+          <div class="card-title">📋 待收款 / 未结清订单 <span id="unpaidCount"></span></div>
+          <div id="dashUnpaid">加载中...</div>
+        </div>
+        <div class="card">
+          <div class="card-title">📒 最近流水</div>
+          <div id="dashFlows">加载中...</div>
+        </div>
+      </div>
+
+      <!-- Tab 4: 服务器设置与表格入口 -->
+      <div id="page-settings" class="page">
+        <div class="card">
+          <div class="card-title">⚙️ 后端服务器连接设置</div>
+          <div class="field-group">
+            <label>服务器地址（网页打开留空即可；安卓 APK 需填云端 HTTPS 地址或局域网 IP）</label>
+            <input id="cfgServerUrl" type="url" placeholder="例如 https://bot.你的域名.com 或 http://192.168.1.100:8080" />
+          </div>
+          <div class="field-group">
+            <label>访问口令 Token（若后端未设可留空）</label>
+            <input id="cfgToken" type="password" placeholder="对应 .env 中的 VOICE_ACCESS_TOKEN" />
+          </div>
+          <button id="saveCfgBtn" class="btn primary" style="flex:0 0 auto;">💾 保存设置并测试连接</button>
+          <div id="cfgStatus" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📊 飞书多维表格直达</div>
+          <div class="link-grid">
+            <a id="lnkOrders" class="link-card" href="#" target="_blank">📦 客户订单表</a>
+            <a id="lnkFlows" class="link-card" href="#" target="_blank">📒 资金流水总账</a>
+            <a id="lnkAccounts" class="link-card" href="#" target="_blank">💰 账户实时余额表</a>
+            <a id="lnkSnapshots" class="link-card" href="#" target="_blank">📸 定期盘点快照表</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabbar">
+      <button class="tab-btn active" data-tab="call"><span class="ico">📞</span><span>通话</span></button>
+      <button class="tab-btn" data-tab="record"><span class="ico">📸</span><span>记账</span></button>
+      <button class="tab-btn" data-tab="dash"><span class="ico">📊</span><span>看板</span></button>
+      <button class="tab-btn" data-tab="settings"><span class="ico">⚙️</span><span>设置</span></button>
+    </div>
+  </div>
+
+  <script>
+    const isCapacitor = location.protocol === "capacitor:" || location.hostname === "localhost" && location.port === "";
+    function getServerBase() {
+      const saved = (localStorage.getItem("finance_server_url") || "").trim().replace(/\/+$/, "");
+      if (saved) return saved;
+      if (location.protocol.startsWith("http") && location.host) return location.origin;
+      return "http://127.0.0.1:8080";
+    }
+    function getToken() {
+      return (localStorage.getItem("finance_token") || "").trim();
+    }
+    function apiUrl(path) {
+      const base = getServerBase();
+      const t = getToken();
+      const sep = path.includes("?") ? "&" : "?";
+      return t ? `${base}${path}${sep}token=${encodeURIComponent(t)}` : `${base}${path}`;
+    }
+
+    // Tab 切换
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const pages = document.querySelectorAll(".page");
+    tabBtns.forEach(btn => {
+      btn.onclick = () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => b.classList.toggle("active", b === btn));
+        pages.forEach(p => p.classList.toggle("active", p.id === "page-" + target));
+        if (target === "dash") loadDashboard();
+      };
+    });
+
+    // 加载配置与链接
+    const baseLink = document.getElementById("baseLink");
+    async function loadServerConfig() {
+      try {
+        const r = await fetch(apiUrl("/api/config"));
+        const cfg = await r.json();
+        if (cfg.links) {
+          if (cfg.links.base) baseLink.href = cfg.links.base;
+          document.getElementById("lnkOrders").href = cfg.links.orders || "#";
+          document.getElementById("lnkFlows").href = cfg.links.flows || "#";
+          document.getElementById("lnkAccounts").href = cfg.links.accounts || "#";
+          document.getElementById("lnkSnapshots").href = cfg.links.snapshots || "#";
+        }
+        return cfg;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // 设置页
+    const cfgServerUrl = document.getElementById("cfgServerUrl");
+    const cfgToken = document.getElementById("cfgToken");
+    const cfgStatus = document.getElementById("cfgStatus");
+    cfgServerUrl.value = localStorage.getItem("finance_server_url") || "";
+    cfgToken.value = localStorage.getItem("finance_token") || "";
+    document.getElementById("saveCfgBtn").onclick = async () => {
+      localStorage.setItem("finance_server_url", cfgServerUrl.value.trim());
+      localStorage.setItem("finance_token", cfgToken.value.trim());
+      cfgStatus.textContent = "正在测试连接...";
+      const res = await loadServerConfig();
+      cfgStatus.textContent = res ? `✅ 连接成功！当前模型：${res.live_model}` : "❌ 连接失败，请检查服务器地址或网络";
+    };
+    loadServerConfig();
+
+    // ================= 通话模块 =================
+    const dot = document.getElementById("dot");
+    const statusText = document.getElementById("statusText");
+    const orb = document.getElementById("orb");
+    const orbHint = document.getElementById("orbHint");
+    const chatBox = document.getElementById("chatBox");
+    const callBtn = document.getElementById("callBtn");
+    const muteBtn = document.getElementById("muteBtn");
+    const undoBtn = document.getElementById("undoBtn");
+    const textInput = document.getElementById("textInput");
+    const sendTextBtn = document.getElementById("sendTextBtn");
+
+    let ws = null, micCtx = null, micStream = null, workletNode = null;
+    let playCtx = null, nextPlayTime = 0, activeSources = [], muted = false;
+    let currentUserMsg = null, currentAiMsg = null;
+
+    function addMsg(cls, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return div;
+    }
+    function appendTranscript(role, text) {
+      if (role === "user") {
+        currentAiMsg = null;
+        if (!currentUserMsg) currentUserMsg = addMsg("user", "");
+        currentUserMsg.textContent += text;
+      } else {
+        currentUserMsg = null;
+        if (!currentAiMsg) currentAiMsg = addMsg("ai", "");
+        currentAiMsg.textContent += text;
+      }
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+    function clearPlayback() {
+      for (const src of activeSources) { try { src.stop(); } catch (_) {} }
+      activeSources = [];
+      if (playCtx) nextPlayTime = playCtx.currentTime;
+      orb.classList.remove("speaking");
+    }
+    function playPcm24k(arrayBuffer) {
+      if (!playCtx) playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (playCtx.state === "suspended") playCtx.resume();
+      const int16 = new Int16Array(arrayBuffer);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768.0;
+      const buf = playCtx.createBuffer(1, float32.length, 24000);
+      buf.copyToChannel(float32, 0);
+      const src = playCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(playCtx.destination);
+      const now = playCtx.currentTime;
+      if (nextPlayTime < now) nextPlayTime = now + 0.04;
+      src.start(nextPlayTime);
+      nextPlayTime += buf.duration;
+      orb.classList.add("speaking");
+      activeSources.push(src);
+      src.onended = () => {
+        activeSources = activeSources.filter(s => s !== src);
+        if (activeSources.length === 0) orb.classList.remove("speaking");
+      };
+    }
+
+    const workletCode = `
+      class PcmCaptureProcessor extends AudioWorkletProcessor {
+        constructor() { super(); this.ratio = sampleRate / 16000; this.acc = 0; this.buf = []; }
+        process(inputs) {
+          const input = inputs[0];
+          if (!input || !input[0]) return true;
+          const ch = input[0];
+          for (let i = 0; i < ch.length; i++) {
+            this.acc += 1;
+            if (this.acc >= this.ratio) {
+              this.acc -= this.ratio;
+              const s = Math.max(-1, Math.min(1, ch[i]));
+              this.buf.push(s < 0 ? s * 0x8000 : s * 0x7FFF);
+            }
+          }
+          if (this.buf.length >= 1600) {
+            const out = new Int16Array(this.buf);
+            this.port.postMessage(out.buffer, [out.buffer]);
+            this.buf = [];
+          }
+          return true;
+        }
+      }
+      registerProcessor("pcm-capture-processor", PcmCaptureProcessor);
+    `;
+
+    async function startCall() {
+      dot.className = "dot connecting";
+      statusText.textContent = "正在连接...";
+      callBtn.disabled = true;
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        micCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const blob = new Blob([workletCode], { type: "application/javascript" });
+        const url = URL.createObjectURL(blob);
+        await micCtx.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+
+        const source = micCtx.createMediaStreamSource(micStream);
+        workletNode = new AudioWorkletNode(micCtx, "pcm-capture-processor");
+        source.connect(workletNode);
+        workletNode.connect(micCtx.destination);
+
+        const baseHttp = getServerBase();
+        const wsBase = baseHttp.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+        const t = getToken();
+        ws = new WebSocket(`${wsBase}/ws/voice?token=${encodeURIComponent(t)}`);
+        ws.binaryType = "arraybuffer";
+
+        workletNode.port.onmessage = (e) => {
+          if (!muted && ws && ws.readyState === WebSocket.OPEN) ws.send(e.data);
+        };
+        ws.onmessage = (ev) => {
+          if (ev.data instanceof ArrayBuffer) { playPcm24k(ev.data); return; }
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "status" && msg.status === "connected") {
+            dot.className = "dot live";
+            statusText.textContent = "通话中 · 可随时开口";
+            orb.classList.remove("idle");
+            orbHint.textContent = "正在聆听中… 你可以说“查余额”或“记一笔...”";
+            callBtn.textContent = "📴 挂断";
+            callBtn.className = "btn danger";
+            callBtn.disabled = false;
+            muteBtn.disabled = false;
+            undoBtn.disabled = false;
+            sendTextBtn.disabled = false;
+          } else if (msg.type === "interrupted") {
+            clearPlayback();
+          } else if (msg.type === "transcript") {
+            appendTranscript(msg.role, msg.text);
+          } else if (msg.type === "tool_event") {
+            const res = msg.result || {};
+            if (res.table && res.summary) addMsg("tool", `✅ [${res.table}] ${res.summary}`);
+            else if (msg.tool === "get_account_balances") addMsg("tool", `💰 总资金 ${(res.total_rmb || 0).toLocaleString()} RMB`);
+            else if (msg.tool === "get_financial_summary") addMsg("tool", `📊 ${res.month} 总资金 ${(res.total_balance_rmb || 0).toLocaleString()} RMB`);
+            else if (msg.tool === "get_unpaid_orders") addMsg("tool", `📋 查到 ${res.count || 0} 条待收款订单`);
+          } else if (msg.type === "error") {
+            addMsg("err", "⚠️ " + msg.message);
+          }
+        };
+        ws.onclose = () => stopCall();
+        ws.onerror = () => addMsg("err", "⚠️ 连接失败，请检查「设置」里的服务器地址和网络");
+      } catch (err) {
+        addMsg("err", "⚠️ 无法启动通话：" + err.message);
+        stopCall();
+      }
+    }
+
+    function stopCall() {
+      clearPlayback();
+      if (workletNode) { try { workletNode.disconnect(); } catch (_) {} workletNode = null; }
+      if (micCtx) { try { micCtx.close(); } catch (_) {} micCtx = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+      dot.className = "dot";
+      statusText.textContent = "待机中";
+      orb.className = "orb idle";
+      orbHint.textContent = "点击下方「开始通话」，直接开口查余额或记账";
+      callBtn.textContent = "📞 开始通话";
+      callBtn.className = "btn primary";
+      callBtn.disabled = false;
+      muteBtn.disabled = true;
+      undoBtn.disabled = true;
+      sendTextBtn.disabled = true;
+      muted = false;
+      muteBtn.textContent = "🎙️ 静音";
+    }
+
+    callBtn.onclick = () => (ws ? stopCall() : startCall());
+    muteBtn.onclick = () => { muted = !muted; muteBtn.textContent = muted ? "🔇 已静音" : "🎙️ 静音"; };
+    undoBtn.onclick = () => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "text", text: "请帮我撤销上一笔写入的记录" })); };
+    function sendText() {
+      const val = textInput.value.trim();
+      if (!val || !ws || ws.readyState !== WebSocket.OPEN) return;
+      addMsg("user", val);
+      ws.send(JSON.stringify({ type: "text", text: val }));
+      textInput.value = "";
+    }
+    sendTextBtn.onclick = sendText;
+    textInput.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
+
+    // ================= 记账模块 =================
+    const recFile = document.getElementById("recFile");
+    const previewImg = document.getElementById("previewImg");
+    const clearImgBtn = document.getElementById("clearImgBtn");
+    const recText = document.getElementById("recText");
+    const submitRecBtn = document.getElementById("submitRecBtn");
+    const recReply = document.getElementById("recReply");
+
+    recFile.onchange = () => {
+      const file = recFile.files[0];
+      if (!file) return;
+      previewImg.src = URL.createObjectURL(file);
+      previewImg.style.display = "block";
+      clearImgBtn.style.display = "inline-block";
+    };
+    clearImgBtn.onclick = () => {
+      recFile.value = "";
+      previewImg.src = "";
+      previewImg.style.display = "none";
+      clearImgBtn.style.display = "none";
+    };
+    submitRecBtn.onclick = async () => {
+      const txt = recText.value.trim();
+      const file = recFile.files[0];
+      if (!txt && !file) { alert("请输入记账内容或选择截图"); return; }
+      submitRecBtn.disabled = true;
+      submitRecBtn.textContent = "⏳ AI 识别写入中...";
+      recReply.style.display = "block";
+      recReply.textContent = "正在解析并同步到飞书多维表格...";
+      try {
+        const fd = new FormData();
+        fd.append("text", txt);
+        if (file) fd.append("image", file);
+        const resp = await fetch(apiUrl("/api/record"), { method: "POST", body: fd });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "请求失败");
+        recReply.textContent = data.reply;
+        recText.value = "";
+        clearImgBtn.click();
+      } catch (err) {
+        recReply.textContent = "⚠️ 失败：" + err.message;
+      } finally {
+        submitRecBtn.disabled = false;
+        submitRecBtn.textContent = "✨ 识别并写入飞书";
+      }
+    };
+    document.getElementById("recUndoBtn").onclick = async () => {
+      recReply.style.display = "block";
+      recReply.textContent = "正在撤销上一笔...";
+      try {
+        const resp = await fetch(apiUrl("/api/undo"), { method: "POST" });
+        const data = await resp.json();
+        recReply.textContent = data.summary || "撤销完成";
+      } catch (err) {
+        recReply.textContent = "⚠️ 撤销失败：" + err.message;
+      }
+    };
+
+    // ================= 看板模块 =================
+    async function loadDashboard() {
+      const accBox = document.getElementById("dashAccounts");
+      const unpaidBox = document.getElementById("dashUnpaid");
+      const flowsBox = document.getElementById("dashFlows");
+      accBox.textContent = "加载中...";
+      try {
+        const resp = await fetch(apiUrl("/api/dashboard"));
+        const d = await resp.json();
+        if (!resp.ok) throw new Error(d.detail || "获取失败");
+        document.getElementById("dashTotal").textContent = (d.total_balance_rmb || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2 }) + " RMB";
+        document.getElementById("dashIn").textContent = "+" + (d.month_income_rmb || 0).toLocaleString();
+        document.getElementById("dashOut").textContent = "-" + (d.month_expense_rmb || 0).toLocaleString();
+        const net = d.month_net_cashflow_rmb || 0;
+        const netEl = document.getElementById("dashNet");
+        netEl.textContent = (net >= 0 ? "+" : "") + net.toLocaleString();
+        netEl.className = "v " + (net >= 0 ? "pos" : "neg");
+
+        accBox.innerHTML = (d.accounts || []).map(a =>
+          `<div class="list-row"><span>${a.name}</span><span class="${a.current_balance >= 0 ? "pos" : "neg"}">${a.current_balance.toLocaleString("zh-CN", { minimumFractionDigits: 2 })}</span></div>`
+        ).join("") || "暂无账户";
+
+        document.getElementById("unpaidCount").textContent = `(${d.unpaid_count || 0})`;
+        unpaidBox.innerHTML = (d.unpaid_orders || []).map(o =>
+          `<div class="list-row"><span>${o.date} · ${o.country} ${o.customer}</span><span>${o.revenue_rmb.toLocaleString()} (${o.payment_status})</span></div>`
+        ).join("") || "暂无待收款订单";
+
+        flowsBox.innerHTML = (d.recent_flows || []).map(f =>
+          `<div class="list-row"><span>${f.date.slice(5)} · ${f.account} · ${f.summary}</span><span class="${f.amount >= 0 ? "pos" : "neg"}">${f.amount >= 0 ? "+" : ""}${f.amount.toLocaleString()}</span></div>`
+        ).join("") || "暂无流水";
+      } catch (err) {
+        accBox.textContent = "⚠️ 加载失败：" + err.message;
+      }
+    }
+    document.getElementById("refreshDashBtn").onclick = loadDashboard;
+  </script>
+</body>
+</html>
