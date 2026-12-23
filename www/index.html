@@ -115,12 +115,20 @@
       display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .call-img-strip {
-      display: none; align-items: center; gap: 10px; padding: 8px 10px;
+      display: none; flex-direction: column; gap: 8px; padding: 8px 10px;
       background: var(--card); border: 1px solid rgba(59,130,246,0.45); border-radius: 12px; flex-shrink: 0;
     }
-    .call-img-strip img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+    .thumb-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .thumb-wrap { position: relative; width: 48px; height: 48px; }
+    .thumb-wrap img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+    .thumb-del {
+      position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%;
+      border: none; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center; cursor: pointer;
+    }
+    .call-img-actions { display: flex; align-items: center; gap: 8px; }
     .call-img-strip .strip-info { flex: 1; font-size: 12px; color: #cbd5e1; }
-    .msg-img { max-width: 160px; max-height: 160px; border-radius: 8px; display: block; margin-bottom: 6px; border: 1px solid rgba(255,255,255,0.2); }
+    .msg-imgs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+    .msg-img { max-width: 110px; max-height: 110px; border-radius: 8px; display: block; border: 1px solid rgba(255,255,255,0.2); object-fit: cover; }
     .controls { display: flex; gap: 8px; flex-shrink: 0; }
     .btn {
       flex: 1; padding: 12px 10px; border-radius: 12px; border: 1px solid var(--border);
@@ -150,7 +158,9 @@
       border: 1px dashed rgba(255,255,255,0.25); background: rgba(255,255,255,0.04);
       font-size: 13px; color: #cbd5e1; cursor: pointer;
     }
-    .preview-img { max-width: 100%; max-height: 180px; border-radius: 10px; object-fit: contain; display: none; border: 1px solid var(--border); }
+    .preview-grid { display: none; gap: 8px; flex-wrap: wrap; }
+    .preview-grid .thumb-wrap { width: 72px; height: 72px; }
+    .preview-grid .thumb-wrap img { width: 72px; height: 72px; }
     .reply-box {
       white-space: pre-wrap; font-size: 13.5px; line-height: 1.55;
       background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border);
@@ -252,15 +262,17 @@
         </div>
         <div id="chatBox" class="chat-box"></div>
         <div id="callImgStrip" class="call-img-strip">
-          <img id="callImgThumb" alt="预览" />
-          <div class="strip-info">已选截图，可在下方输入框补充说明（可留空）</div>
-          <button id="callImgSendBtn" class="btn success" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">✨ 识别记账</button>
-          <button id="callImgClearBtn" class="btn" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">取消</button>
+          <div id="callThumbRow" class="thumb-row"></div>
+          <div class="call-img-actions">
+            <div id="callImgInfo" class="strip-info">已选 0 张图（可点📷继续加图）</div>
+            <button id="callImgSendBtn" class="btn success" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">✨ 识别记账</button>
+            <button id="callImgClearBtn" class="btn" style="flex:0 0 auto;padding:7px 10px;font-size:12px;">清空</button>
+          </div>
         </div>
         <div class="text-bar">
-          <label class="icon-upload-btn" for="callImgFile" title="发送截图或拍照记账">📷</label>
-          <input id="callImgFile" type="file" accept="image/*" style="display:none;" />
-          <input id="textInput" type="text" placeholder="打字补发说明，或点左侧📷发截图记账..." />
+          <label class="icon-upload-btn" for="callImgFile" title="发送多张截图或拍照记账">📷</label>
+          <input id="callImgFile" type="file" accept="image/*" multiple style="display:none;" />
+          <input id="textInput" type="text" placeholder="打字补发说明，或点左侧📷发多张截图记账..." />
           <button id="sendTextBtn" disabled>发送</button>
         </div>
         <div class="controls">
@@ -276,11 +288,11 @@
           <div class="card-title">📸 截图 / 文字快速记账</div>
           <textarea id="recText" class="input-area" placeholder="输入记账内容，如：&#10;• 房租 3000 工商银行&#10;• PingPong 提现 20000 到工商&#10;• 刚接了卡塔尔单，实收 5000 PingPong"></textarea>
           <div class="upload-row">
-            <label class="file-label" for="recFile">📷 拍照 / 选择转账或发票截图</label>
-            <input id="recFile" type="file" accept="image/*" style="display:none;" />
-            <button id="clearImgBtn" class="btn" style="flex:0 0 auto;padding:10px 12px;display:none;">清除图</button>
+            <label class="file-label" for="recFile">📷 拍照 / 批量选择多张截图（可连选）</label>
+            <input id="recFile" type="file" accept="image/*" multiple style="display:none;" />
+            <button id="clearImgBtn" class="btn" style="flex:0 0 auto;padding:10px 12px;display:none;">清空全部</button>
           </div>
-          <img id="previewImg" class="preview-img" alt="截图预览" />
+          <div id="recPreviewGrid" class="preview-grid"></div>
           <div class="controls">
             <button id="submitRecBtn" class="btn success">✨ 识别并写入飞书</button>
             <button id="recUndoBtn" class="btn" style="flex:0 0 96px;">↩️ 撤销</button>
@@ -642,39 +654,68 @@
     sendTextBtn.onclick = sendText;
     textInput.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
 
-    // 通话页直接发截图记账（通话中/待机中均可）
+    // 通话页直接发多张截图记账（通话中/待机中均可）
     const callImgFile = document.getElementById("callImgFile");
     const callImgStrip = document.getElementById("callImgStrip");
-    const callImgThumb = document.getElementById("callImgThumb");
+    const callThumbRow = document.getElementById("callThumbRow");
+    const callImgInfo = document.getElementById("callImgInfo");
     const callImgSendBtn = document.getElementById("callImgSendBtn");
     const callImgClearBtn = document.getElementById("callImgClearBtn");
-    let callImgObjectUrl = "";
+    let callSelectedFiles = [];
 
+    function renderCallThumbs() {
+      callThumbRow.innerHTML = "";
+      if (!callSelectedFiles.length) {
+        callImgStrip.style.display = "none";
+        return;
+      }
+      callImgStrip.style.display = "flex";
+      callImgInfo.textContent = `已选 ${callSelectedFiles.length} 张图（可点📷继续加图）`;
+      callSelectedFiles.forEach((file, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "thumb-wrap";
+        const img = document.createElement("img");
+        const u = URL.createObjectURL(file);
+        img.src = u;
+        img.onload = () => URL.revokeObjectURL(u);
+        const del = document.createElement("button");
+        del.className = "thumb-del";
+        del.textContent = "×";
+        del.onclick = () => { callSelectedFiles.splice(idx, 1); renderCallThumbs(); };
+        wrap.appendChild(img);
+        wrap.appendChild(del);
+        callThumbRow.appendChild(wrap);
+      });
+    }
     function clearCallImg() {
       callImgFile.value = "";
-      callImgStrip.style.display = "none";
-      if (callImgObjectUrl) { URL.revokeObjectURL(callImgObjectUrl); callImgObjectUrl = ""; }
-      callImgThumb.src = "";
+      callSelectedFiles = [];
+      renderCallThumbs();
     }
     callImgFile.onchange = () => {
-      const f = callImgFile.files[0];
-      if (!f) return;
-      if (callImgObjectUrl) URL.revokeObjectURL(callImgObjectUrl);
-      callImgObjectUrl = URL.createObjectURL(f);
-      callImgThumb.src = callImgObjectUrl;
-      callImgStrip.style.display = "flex";
+      const files = Array.from(callImgFile.files || []);
+      if (!files.length) return;
+      for (const f of files) {
+        if (callSelectedFiles.length < 9) callSelectedFiles.push(f);
+      }
+      callImgFile.value = "";
+      renderCallThumbs();
     };
     callImgClearBtn.onclick = clearCallImg;
     callImgSendBtn.onclick = async () => {
-      const f = callImgFile.files[0];
-      if (!f) return;
+      if (!callSelectedFiles.length) return;
       const caption = textInput.value.trim();
       const userBubble = document.createElement("div");
       userBubble.className = "msg user";
-      const imgEl = document.createElement("img");
-      imgEl.className = "msg-img";
-      imgEl.src = URL.createObjectURL(f);
-      userBubble.appendChild(imgEl);
+      const imgsWrap = document.createElement("div");
+      imgsWrap.className = "msg-imgs";
+      for (const f of callSelectedFiles) {
+        const imgEl = document.createElement("img");
+        imgEl.className = "msg-img";
+        imgEl.src = URL.createObjectURL(f);
+        imgsWrap.appendChild(imgEl);
+      }
+      userBubble.appendChild(imgsWrap);
       if (caption) {
         const span = document.createElement("div");
         span.textContent = caption;
@@ -688,7 +729,7 @@
       try {
         const fd = new FormData();
         fd.append("text", caption);
-        fd.append("image", f);
+        for (const f of callSelectedFiles) fd.append("images", f);
         const resp = await fetch(apiUrl("/api/record"), { method: "POST", body: fd });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.detail || "识别失败");
@@ -696,7 +737,7 @@
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({
             type: "text",
-            text: `[系统提示：用户刚在通话页面发送了一张截图并已自动写入飞书，结果如下，请简短口头确认即可] ${data.reply}`
+            text: `[系统提示：用户刚在通话页面发送了 ${callSelectedFiles.length} 张截图并已自动写入飞书，结果如下，请简短口头确认即可] ${data.reply}`
           }));
         }
         textInput.value = "";
@@ -709,39 +750,65 @@
       }
     };
 
-    // ================= 记账模块 =================
+    // ================= 记账模块（支持多图） =================
     const recFile = document.getElementById("recFile");
-    const previewImg = document.getElementById("previewImg");
+    const recPreviewGrid = document.getElementById("recPreviewGrid");
     const clearImgBtn = document.getElementById("clearImgBtn");
     const recText = document.getElementById("recText");
     const submitRecBtn = document.getElementById("submitRecBtn");
     const recReply = document.getElementById("recReply");
+    let recSelectedFiles = [];
 
-    recFile.onchange = () => {
-      const file = recFile.files[0];
-      if (!file) return;
-      previewImg.src = URL.createObjectURL(file);
-      previewImg.style.display = "block";
+    function renderRecThumbs() {
+      recPreviewGrid.innerHTML = "";
+      if (!recSelectedFiles.length) {
+        recPreviewGrid.style.display = "none";
+        clearImgBtn.style.display = "none";
+        return;
+      }
+      recPreviewGrid.style.display = "flex";
       clearImgBtn.style.display = "inline-block";
+      recSelectedFiles.forEach((file, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "thumb-wrap";
+        const img = document.createElement("img");
+        const u = URL.createObjectURL(file);
+        img.src = u;
+        img.onload = () => URL.revokeObjectURL(u);
+        const del = document.createElement("button");
+        del.className = "thumb-del";
+        del.textContent = "×";
+        del.onclick = () => { recSelectedFiles.splice(idx, 1); renderRecThumbs(); };
+        wrap.appendChild(img);
+        wrap.appendChild(del);
+        recPreviewGrid.appendChild(wrap);
+      });
+    }
+    recFile.onchange = () => {
+      const files = Array.from(recFile.files || []);
+      if (!files.length) return;
+      for (const f of files) {
+        if (recSelectedFiles.length < 9) recSelectedFiles.push(f);
+      }
+      recFile.value = "";
+      renderRecThumbs();
     };
     clearImgBtn.onclick = () => {
       recFile.value = "";
-      previewImg.src = "";
-      previewImg.style.display = "none";
-      clearImgBtn.style.display = "none";
+      recSelectedFiles = [];
+      renderRecThumbs();
     };
     submitRecBtn.onclick = async () => {
       const txt = recText.value.trim();
-      const file = recFile.files[0];
-      if (!txt && !file) { alert("请输入记账内容或选择截图"); return; }
+      if (!txt && !recSelectedFiles.length) { alert("请输入记账内容或选择截图"); return; }
       submitRecBtn.disabled = true;
-      submitRecBtn.textContent = "⏳ AI 识别写入中...";
+      submitRecBtn.textContent = `⏳ AI 识别中(${recSelectedFiles.length || 0}图)...`;
       recReply.style.display = "block";
       recReply.textContent = "正在解析并同步到飞书多维表格...";
       try {
         const fd = new FormData();
         fd.append("text", txt);
-        if (file) fd.append("image", file);
+        for (const f of recSelectedFiles) fd.append("images", f);
         const resp = await fetch(apiUrl("/api/record"), { method: "POST", body: fd });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.detail || "请求失败");
