@@ -282,14 +282,15 @@
         <div class="text-bar">
           <label class="icon-upload-btn" for="callImgFile" title="上传截图或 PDF 发票">📷</label>
           <input id="callImgFile" type="file" accept="image/*,application/pdf,.pdf" multiple style="display:none;" />
-          <input id="textInput" type="text" placeholder="打字补发说明，或点左侧📷传截图/PDF发票..." />
-          <button id="sendTextBtn" disabled>发送</button>
+          <input id="textInput" type="text" placeholder="打字提问或补充说明，或点左侧📷传截图/PDF..." />
+          <button id="sendTextBtn">发送</button>
         </div>
         <div class="controls">
           <button id="callBtn" class="btn primary">📞 开始通话</button>
           <button id="muteBtn" class="btn" disabled>🎙️ 静音</button>
-          <button id="undoBtn" class="btn" disabled>↩️ 撤销</button>
+          <button id="undoBtn" class="btn">↩️ 撤销</button>
         </div>
+        <audio id="ttsPlayer" playsinline></audio>
       </div>
 
       <!-- Tab 2: 拍照/文字记账 -->
@@ -555,12 +556,12 @@
     const sendTextBtn = document.getElementById("sendTextBtn");
     loadChatHistory();
 
-    let ws = null, micCtx = null, micStream = null, workletNode = null;
-    let playCtx = null, nextPlayTime = 0, activeSources = [], muted = false;
-    let aiSpeakEndUntil = 0;
-    const SILENCE_PCM = new ArrayBuffer(3200);
-    let currentUserMsg = null, currentAiMsg = null;
-    let wakeLock = null, pingTimer = null;
+    const ttsPlayer = document.getElementById("ttsPlayer");
+    let micCtx = null, micStream = null, workletNode = null;
+    let callActive = false, muted = false, isPlaying = false, isRequesting = false;
+    let playEndGuardUntil = 0, voiceSessionId = "s_" + Date.now();
+    let isRecording = false, recChunks = [], silenceFrames = 0, speechStreak = 0, preRoll = [];
+    let wakeLock = null;
 
     async function acquireWakeLock() {
       try {
@@ -574,7 +575,7 @@
       if (wakeLock) { try { wakeLock.release(); } catch (_) {} wakeLock = null; }
     }
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && ws && ws.readyState === WebSocket.OPEN) {
+      if (document.visibilityState === "visible" && callActive) {
         acquireWakeLock();
       }
     });
@@ -587,57 +588,133 @@
       chatBox.scrollTop = chatBox.scrollHeight;
       return div;
     }
-    function appendTranscript(role, text) {
-      if (role === "user") {
-        currentAiMsg = null;
-        if (!currentUserMsg) currentUserMsg = addMsg("user", "");
-        currentUserMsg.textContent += text;
-      } else {
-        currentUserMsg = null;
-        if (!currentAiMsg) currentAiMsg = addMsg("ai", "");
-        currentAiMsg.textContent += text;
-      }
-      chatBox.scrollTop = chatBox.scrollHeight;
-    }
+
     function clearPlayback() {
-      for (const src of activeSources) { try { src.stop(); } catch (_) {} }
-      activeSources = [];
-      nextPlayTime = 0;
-      aiSpeakEndUntil = 0;
+      try {
+        ttsPlayer.pause();
+        ttsPlayer.currentTime = 0;
+        ttsPlayer.removeAttribute("src");
+      } catch (_) {}
+      if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+      isPlaying = false;
+      playEndGuardUntil = 0;
       orb.classList.remove("speaking");
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        orbHint.textContent = "正在聆听… 可问“查12月订单明细”或“记一笔...”";
+      if (callActive) {
+        orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
       }
     }
-    function playPcm24k(arrayBuffer) {
-      if (!playCtx) playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-      if (playCtx.state === "suspended") playCtx.resume();
-      const int16 = new Int16Array(arrayBuffer);
-      const float32 = new Float32Array(int16.length);
-      for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768.0;
-      const buf = playCtx.createBuffer(1, float32.length, 24000);
-      buf.copyToChannel(float32, 0);
-      const src = playCtx.createBufferSource();
-      src.buffer = buf;
-      src.connect(playCtx.destination);
-      const now = playCtx.currentTime;
-      if (nextPlayTime < now + 0.02) nextPlayTime = now + 0.18;
-      src.start(nextPlayTime);
-      nextPlayTime += buf.duration;
-      orb.classList.add("speaking");
-      orbHint.textContent = "正在播报…（点左侧图标可提前停播）";
-      activeSources.push(src);
-      src.onended = () => {
-        activeSources = activeSources.filter(s => s !== src);
-        if (activeSources.length === 0) {
-          aiSpeakEndUntil = Date.now() + 400;
-          orb.classList.remove("speaking");
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            orbHint.textContent = "正在聆听… 可问“查12月订单明细”或“记一笔...”";
-          }
+
+    function encodeWav16k(chunks) {
+      let totalLen = 0;
+      for (const c of chunks) totalLen += c.length;
+      const buf = new ArrayBuffer(44 + totalLen * 2);
+      const view = new DataView(buf);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + totalLen * 2, true);
+      writeStr(8, "WAVEfmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, 16000, true);
+      view.setUint32(28, 32000, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, totalLen * 2, true);
+      let offset = 44;
+      for (const c of chunks) {
+        for (let i = 0; i < c.length; i++) {
+          view.setInt16(offset, c[i], true);
+          offset += 2;
         }
-      };
+      }
+      return new Blob([buf], { type: "audio/wav" });
     }
+
+    function showToolBadges(events) {
+      for (const ev of (events || [])) {
+        const res = ev.result || {};
+        if (res.table && res.summary) addMsg("tool", `✅ [${res.table}] ${res.summary}`);
+        else if (ev.tool === "get_account_balances") addMsg("tool", `💰 总资金 ${(res.total_rmb || 0).toLocaleString()} RMB`);
+        else if (ev.tool === "get_financial_summary") addMsg("tool", `📊 ${res.month} 总资金 ${(res.total_balance_rmb || 0).toLocaleString()} RMB`);
+        else if (ev.tool === "get_unpaid_orders") addMsg("tool", `📋 查到 ${res.count || 0} 条待收款订单`);
+        else if (ev.tool === "get_order_details") addMsg("tool", `📦 查询订单明细（${res.count || 0} 单）`);
+        else if (ev.tool === "get_flow_details") addMsg("tool", `🧾 查询流水明细（${res.count || 0} 笔）`);
+      }
+    }
+
+    async function sendVoiceTurn({ wavBlob = null, text = "" }) {
+      if (isRequesting) return;
+      isRequesting = true;
+      if (callActive) orbHint.textContent = "正在查账并合成语音...";
+      try {
+        const fd = new FormData();
+        fd.append("session_id", voiceSessionId);
+        fd.append("want_audio", callActive ? "true" : "false");
+        if (wavBlob) fd.append("audio", wavBlob, "voice.wav");
+        if (text) fd.append("text", text);
+
+        const r = await fetch(apiUrl("/api/voice-turn"), { method: "POST", body: fd });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          addMsg("err", "⚠️ " + (data.detail || "请求失败"));
+          return;
+        }
+        if (data.ignored) {
+          if (callActive) orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+          return;
+        }
+        if (wavBlob && data.user_text) addMsg("user", data.user_text);
+        showToolBadges(data.tool_events);
+        if (data.ai_text) addMsg("ai", data.ai_text);
+
+        if (callActive && data.audio_base64) {
+          isPlaying = true;
+          orb.classList.add("speaking");
+          orbHint.textContent = "正在播报…（点左侧图标可提前停播）";
+          ttsPlayer.src = "data:audio/mpeg;base64," + data.audio_base64;
+          try {
+            await ttsPlayer.play();
+          } catch (_) {
+            isPlaying = false;
+            orb.classList.remove("speaking");
+            orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+          }
+        } else if (callActive && data.ai_text && "speechSynthesis" in window) {
+          const utt = new SpeechSynthesisUtterance(data.ai_text);
+          utt.lang = "zh-CN";
+          utt.onend = () => {
+            isPlaying = false;
+            playEndGuardUntil = Date.now() + 350;
+            orb.classList.remove("speaking");
+            if (callActive) orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+          };
+          isPlaying = true;
+          orb.classList.add("speaking");
+          window.speechSynthesis.speak(utt);
+        } else if (callActive) {
+          orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+        }
+      } catch (err) {
+        addMsg("err", "⚠️ 网络异常：" + err.message);
+        if (callActive) orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+      } finally {
+        isRequesting = false;
+      }
+    }
+
+    ttsPlayer.onended = () => {
+      isPlaying = false;
+      playEndGuardUntil = Date.now() + 350;
+      orb.classList.remove("speaking");
+      if (callActive) orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+    };
+    ttsPlayer.onerror = () => {
+      isPlaying = false;
+      orb.classList.remove("speaking");
+      if (callActive) orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+    };
 
     const workletCode = `
       class PcmCaptureProcessor extends AudioWorkletProcessor {
@@ -655,8 +732,14 @@
             }
           }
           if (this.buf.length >= 1600) {
+            let sumSq = 0;
+            for (let j = 0; j < this.buf.length; j++) {
+              const norm = this.buf[j] / 32768.0;
+              sumSq += norm * norm;
+            }
+            const rms = Math.sqrt(sumSq / this.buf.length);
             const out = new Int16Array(this.buf);
-            this.port.postMessage(out.buffer, [out.buffer]);
+            this.port.postMessage({ pcm: out.buffer, rms }, [out.buffer]);
             this.buf = [];
           }
           return true;
@@ -665,15 +748,30 @@
       registerProcessor("pcm-capture-processor", PcmCaptureProcessor);
     `;
 
+    function flushRecording() {
+      if (!isRecording || recChunks.length < 3) {
+        isRecording = false;
+        recChunks = [];
+        silenceFrames = 0;
+        speechStreak = 0;
+        return;
+      }
+      const chunks = recChunks;
+      isRecording = false;
+      recChunks = [];
+      silenceFrames = 0;
+      speechStreak = 0;
+      const wavBlob = encodeWav16k(chunks);
+      sendVoiceTurn({ wavBlob });
+    }
+
     async function startCall() {
       dot.className = "dot connecting";
-      statusText.textContent = "正在连接...";
+      statusText.textContent = "正在打开麦克风...";
       callBtn.disabled = true;
+      voiceSessionId = "s_" + Date.now();
       try { window.AndroidAudio?.setCallAudioMode?.(true); } catch (_) {}
       try {
-        if (!playCtx) playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-        if (playCtx.state === "suspended") await playCtx.resume();
-        nextPlayTime = 0;
         micStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });
@@ -691,58 +789,49 @@
         workletNode.connect(muteGain);
         muteGain.connect(micCtx.destination);
 
-        const baseHttp = getServerBase();
-        const wsBase = baseHttp.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
-        const t = getToken();
-        ws = new WebSocket(`${wsBase}/ws/voice?token=${encodeURIComponent(t)}`);
-        ws.binaryType = "arraybuffer";
+        callActive = true;
+        isRecording = false;
+        recChunks = [];
+        preRoll = [];
+        silenceFrames = 0;
+        speechStreak = 0;
+        dot.className = "dot live";
+        statusText.textContent = "通话中 · 说完停顿 1 秒自动回复";
+        orb.className = "mic-badge live";
+        orbHint.textContent = "正在聆听… 说完停顿 1 秒自动查账";
+        callBtn.textContent = "📴 挂断";
+        callBtn.className = "btn danger";
+        callBtn.disabled = false;
+        muteBtn.disabled = false;
+        acquireWakeLock();
 
         workletNode.port.onmessage = (e) => {
-          if (muted || !ws || ws.readyState !== WebSocket.OPEN) return;
-          if (activeSources.length > 0 || Date.now() < aiSpeakEndUntil) {
-            ws.send(SILENCE_PCM);
-            return;
-          }
-          ws.send(e.data);
-        };
-        ws.onmessage = (ev) => {
-          if (ev.data instanceof ArrayBuffer) { playPcm24k(ev.data); return; }
-          const msg = JSON.parse(ev.data);
-          if (msg.type === "status" && msg.status === "connected") {
-            dot.className = "dot live";
-            statusText.textContent = "通话中 · 可随时开口";
-            orb.className = "mic-badge live";
-            orbHint.textContent = "正在聆听… 可问“查12月订单明细”或“记一笔...”";
-            callBtn.textContent = "📴 挂断";
-            callBtn.className = "btn danger";
-            callBtn.disabled = false;
-            muteBtn.disabled = false;
-            undoBtn.disabled = false;
-            sendTextBtn.disabled = false;
-            acquireWakeLock();
-            if (pingTimer) clearInterval(pingTimer);
-            pingTimer = setInterval(() => {
-              if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
-            }, 20000);
-          } else if (msg.type === "status" && msg.status === "reconnecting") {
-            dot.className = "dot connecting";
-            statusText.textContent = "正在自动重连语音通道...";
-          } else if (msg.type === "interrupted") {
-            clearPlayback();
-          } else if (msg.type === "transcript") {
-            appendTranscript(msg.role, msg.text);
-          } else if (msg.type === "tool_event") {
-            const res = msg.result || {};
-            if (res.table && res.summary) addMsg("tool", `✅ [${res.table}] ${res.summary}`);
-            else if (msg.tool === "get_account_balances") addMsg("tool", `💰 总资金 ${(res.total_rmb || 0).toLocaleString()} RMB`);
-            else if (msg.tool === "get_financial_summary") addMsg("tool", `📊 ${res.month} 总资金 ${(res.total_balance_rmb || 0).toLocaleString()} RMB`);
-            else if (msg.tool === "get_unpaid_orders") addMsg("tool", `📋 查到 ${res.count || 0} 条待收款订单`);
-          } else if (msg.type === "error") {
-            addMsg("err", "⚠️ " + msg.message);
+          if (!callActive || muted || isPlaying || isRequesting || Date.now() < playEndGuardUntil) return;
+          const frame = new Int16Array(e.data.pcm);
+          const rms = e.data.rms || 0;
+
+          if (!isRecording) {
+            preRoll.push(frame);
+            if (preRoll.length > 4) preRoll.shift();
+            if (rms > 0.018) speechStreak += 1;
+            else speechStreak = 0;
+
+            if (speechStreak >= 2) {
+              isRecording = true;
+              recChunks = preRoll.slice();
+              silenceFrames = 0;
+              orbHint.textContent = "正在听您说…（说完停顿1秒自动发送）";
+            }
+          } else {
+            recChunks.push(frame);
+            if (rms < 0.012) silenceFrames += 1;
+            else silenceFrames = 0;
+
+            if ((recChunks.length >= 5 && silenceFrames >= 12) || recChunks.length >= 250) {
+              flushRecording();
+            }
           }
         };
-        ws.onclose = () => stopCall();
-        ws.onerror = () => addMsg("err", "⚠️ 连接失败，请检查「设置」里的服务器地址和网络");
       } catch (err) {
         addMsg("err", "⚠️ 无法启动通话：" + err.message);
         stopCall();
@@ -750,14 +839,16 @@
     }
 
     function stopCall() {
+      callActive = false;
+      isRecording = false;
+      recChunks = [];
+      preRoll = [];
       clearPlayback();
       releaseWakeLock();
       try { window.AndroidAudio?.setCallAudioMode?.(false); } catch (_) {}
-      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       if (workletNode) { try { workletNode.disconnect(); } catch (_) {} workletNode = null; }
       if (micCtx) { try { micCtx.close(); } catch (_) {} micCtx = null; }
       if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-      if (ws) { try { ws.close(); } catch (_) {} ws = null; }
       dot.className = "dot";
       statusText.textContent = "待机中";
       orb.className = "mic-badge";
@@ -766,23 +857,28 @@
       callBtn.className = "btn primary";
       callBtn.disabled = false;
       muteBtn.disabled = true;
-      undoBtn.disabled = true;
-      sendTextBtn.disabled = true;
       muted = false;
       muteBtn.textContent = "🎙️ 静音";
     }
 
     orb.style.cursor = "pointer";
-    orb.onclick = () => { if (activeSources.length > 0) clearPlayback(); };
-    callBtn.onclick = () => (ws ? stopCall() : startCall());
+    orb.onclick = () => {
+      if (isPlaying) clearPlayback();
+      else if (isRecording) flushRecording();
+    };
+    callBtn.onclick = () => (callActive ? stopCall() : startCall());
     muteBtn.onclick = () => { muted = !muted; muteBtn.textContent = muted ? "🔇 已静音" : "🎙️ 静音"; };
-    undoBtn.onclick = () => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "text", text: "请帮我撤销上一笔写入的记录" })); };
+    undoBtn.onclick = () => {
+      const msg = "请帮我撤销上一笔写入的记录";
+      addMsg("user", msg);
+      sendVoiceTurn({ text: msg });
+    };
     function sendText() {
       const val = textInput.value.trim();
-      if (!val || !ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!val || isRequesting) return;
       addMsg("user", val);
-      ws.send(JSON.stringify({ type: "text", text: val }));
       textInput.value = "";
+      sendVoiceTurn({ text: val });
     }
     sendTextBtn.onclick = sendText;
     textInput.onkeydown = (e) => { if (e.key === "Enter") sendText(); };
