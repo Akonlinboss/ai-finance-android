@@ -600,7 +600,7 @@
     function clearPlayback() {
       for (const src of activeSources) { try { src.stop(); } catch (_) {} }
       activeSources = [];
-      if (playCtx) nextPlayTime = playCtx.currentTime;
+      nextPlayTime = 0;
       orb.classList.remove("speaking");
     }
     function playPcm24k(arrayBuffer) {
@@ -615,7 +615,7 @@
       src.buffer = buf;
       src.connect(playCtx.destination);
       const now = playCtx.currentTime;
-      if (nextPlayTime < now || nextPlayTime - now > 15) nextPlayTime = now + 0.04;
+      if (nextPlayTime < now + 0.02) nextPlayTime = now + 0.18;
       src.start(nextPlayTime);
       nextPlayTime += buf.duration;
       orb.classList.add("speaking");
@@ -658,6 +658,9 @@
       callBtn.disabled = true;
       try { window.AndroidAudio?.setCallAudioMode?.(true); } catch (_) {}
       try {
+        if (!playCtx) playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        if (playCtx.state === "suspended") await playCtx.resume();
+        nextPlayTime = 0;
         micStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });

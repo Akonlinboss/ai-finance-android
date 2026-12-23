@@ -128,9 +128,20 @@ public class MainActivity extends BridgeActivity {
                 callAudioActive = active;
                 if (audioManager == null) return;
                 if (active) {
+                    try {
+                        ContextCompat.startForegroundService(
+                                MainActivity.this,
+                                new Intent(MainActivity.this, CallForegroundService.class)
+                        );
+                    } catch (Exception ignored) {
+                    }
                     routeAudioToHeadsetIfAvailable();
                     registerAudioCallbackIfNeeded();
                 } else {
+                    try {
+                        stopService(new Intent(MainActivity.this, CallForegroundService.class));
+                    } catch (Exception ignored) {
+                    }
                     unregisterAudioCallbackIfNeeded();
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -221,6 +232,25 @@ public class MainActivity extends BridgeActivity {
         audioDeviceCallback = null;
     }
 
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (callAudioActive && this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().onResume();
+            this.bridge.getWebView().resumeTimers();
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            stopService(new Intent(this, CallForegroundService.class));
+        } catch (Exception ignored) {
+        }
+        unregisterAudioCallbackIfNeeded();
+        super.onDestroy();
+    }
+
     private void ensureMediaPermissions() {
         List<String> perms = new ArrayList<>();
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
@@ -235,6 +265,11 @@ public class MainActivity extends BridgeActivity {
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
                 != PackageManager.PERMISSION_GRANTED) {
             perms.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS);
         }
         if (!perms.isEmpty()) {
             ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), REQ_MEDIA_PERMS);
