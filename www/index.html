@@ -615,7 +615,7 @@
       src.buffer = buf;
       src.connect(playCtx.destination);
       const now = playCtx.currentTime;
-      if (nextPlayTime < now) nextPlayTime = now + 0.04;
+      if (nextPlayTime < now || nextPlayTime - now > 15) nextPlayTime = now + 0.04;
       src.start(nextPlayTime);
       nextPlayTime += buf.duration;
       orb.classList.add("speaking");
@@ -656,6 +656,7 @@
       dot.className = "dot connecting";
       statusText.textContent = "正在连接...";
       callBtn.disabled = true;
+      try { window.AndroidAudio?.setCallAudioMode?.(true); } catch (_) {}
       try {
         micStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -668,8 +669,11 @@
 
         const source = micCtx.createMediaStreamSource(micStream);
         workletNode = new AudioWorkletNode(micCtx, "pcm-capture-processor");
+        const muteGain = micCtx.createGain();
+        muteGain.gain.value = 0;
         source.connect(workletNode);
-        workletNode.connect(micCtx.destination);
+        workletNode.connect(muteGain);
+        muteGain.connect(micCtx.destination);
 
         const baseHttp = getServerBase();
         const wsBase = baseHttp.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
@@ -699,6 +703,9 @@
             pingTimer = setInterval(() => {
               if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
             }, 20000);
+          } else if (msg.type === "status" && msg.status === "reconnecting") {
+            dot.className = "dot connecting";
+            statusText.textContent = "正在自动重连语音通道...";
           } else if (msg.type === "interrupted") {
             clearPlayback();
           } else if (msg.type === "transcript") {
@@ -724,6 +731,7 @@
     function stopCall() {
       clearPlayback();
       releaseWakeLock();
+      try { window.AndroidAudio?.setCallAudioMode?.(false); } catch (_) {}
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       if (workletNode) { try { workletNode.disconnect(); } catch (_) {} workletNode = null; }
       if (micCtx) { try { micCtx.close(); } catch (_) {} micCtx = null; }

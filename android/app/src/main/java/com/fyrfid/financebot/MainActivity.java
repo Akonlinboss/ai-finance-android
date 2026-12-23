@@ -1,9 +1,13 @@
 package com.fyrfid.financebot;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,14 +25,20 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     private static final int REQ_MEDIA_PERMS = 1001;
+    private AudioManager audioManager;
+    private boolean callAudioActive = false;
+    private AudioDeviceCallback audioDeviceCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         ensureMediaPermissions();
     }
 
@@ -37,6 +47,7 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().addJavascriptInterface(new AndroidUpdater(), "AndroidUpdater");
+            this.bridge.getWebView().addJavascriptInterface(new AndroidAudio(), "AndroidAudio");
             this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -110,17 +121,123 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    public class AndroidAudio {
+        @JavascriptInterface
+        public void setCallAudioMode(final boolean active) {
+            runOnUiThread(() -> {
+                callAudioActive = active;
+                if (audioManager == null) return;
+                if (active) {
+                    routeAudioToHeadsetIfAvailable();
+                    registerAudioCallbackIfNeeded();
+                } else {
+                    unregisterAudioCallbackIfNeeded();
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            audioManager.clearCommunicationDevice();
+                        } else {
+                            audioManager.stopBluetoothSco();
+                            audioManager.setBluetoothScoOn(false);
+                        }
+                        audioManager.setSpeakerphoneOn(false);
+                        audioManager.setMode(AudioManager.MODE_NORMAL);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+    }
+
+    private void routeAudioToHeadsetIfAvailable() {
+        if (audioManager == null) return;
+        try {
+            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                List<AudioDeviceInfo> devices = audioManager.getAvailableCommunicationDevices();
+                AudioDeviceInfo preferred = null;
+                int[] priority = new int[] {
+                        AudioDeviceInfo.TYPE_BLE_HEADSET,
+                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        AudioDeviceInfo.TYPE_USB_HEADSET
+                };
+                for (int targetType : priority) {
+                    for (AudioDeviceInfo d : devices) {
+                        if (d.getType() == targetType) {
+                            preferred = d;
+                            break;
+                        }
+                    }
+                    if (preferred != null) break;
+                }
+                if (preferred != null) {
+                    audioManager.setCommunicationDevice(preferred);
+                    audioManager.setSpeakerphoneOn(false);
+                }
+            } else {
+                AudioDeviceInfo[] outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+                boolean hasBt = false;
+                for (AudioDeviceInfo d : outputs) {
+                    int t = d.getType();
+                    if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
+                        hasBt = true;
+                        break;
+                    }
+                }
+                if (hasBt) {
+                    audioManager.setSpeakerphoneOn(false);
+                    audioManager.startBluetoothSco();
+                    audioManager.setBluetoothScoOn(true);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void registerAudioCallbackIfNeeded() {
+        if (audioManager == null || audioDeviceCallback != null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            audioDeviceCallback = new AudioDeviceCallback() {
+                @Override
+                public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                    if (callAudioActive) routeAudioToHeadsetIfAvailable();
+                }
+
+                @Override
+                public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                    if (callAudioActive) routeAudioToHeadsetIfAvailable();
+                }
+            };
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, null);
+        }
+    }
+
+    private void unregisterAudioCallbackIfNeeded() {
+        if (audioManager == null || audioDeviceCallback == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
+        }
+        audioDeviceCallback = null;
+    }
+
     private void ensureMediaPermissions() {
-        boolean needAudio = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED;
-        boolean needCamera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                != PackageManager.PERMISSION_GRANTED;
-        if (needAudio || needCamera) {
-            ActivityCompat.requestPermissions(
-                    this,
-                    new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA},
-                    REQ_MEDIA_PERMS
-            );
+        List<String> perms = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.CAMERA);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (!perms.isEmpty()) {
+            ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), REQ_MEDIA_PERMS);
         }
     }
 }
